@@ -5,6 +5,7 @@ import { Bot, ChevronDown, CloudOff, ImageIcon, Mic, Send, Sparkles, Cpu, Globe,
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SPRING_SOFT } from "@/components/motion-variants";
 import { useAnalytics } from "@/components/dashboard/analytics-context";
 import { AnalyticsAccountSelector } from "@/components/dashboard/analytics-account-selector";
@@ -15,6 +16,7 @@ import { decodeClipToPcm } from "@/lib/audio/pcm-clip";
 import { useDashboardStore } from "@/lib/stores/dashboard-store";
 import { accountStorageKey } from "@/lib/account-storage";
 import { DEFAULT_TTS_PRESENTATION, isTtsPresentation, TTS_PREFERENCE_STORAGE_KEY, type TtsPresentation } from "@/lib/ai/tts-preference";
+import { confirmGeminiAdultAccess } from "@/actions/auth";
 
 type Message = {
   role: "assistant" | "user";
@@ -100,16 +102,9 @@ function timeAgo(iso: string) {
   return new Date(iso).toLocaleDateString();
 }
 
-const prompts = [
-  "Analyze my Instagram Reels save rate",
-  "Draft a 5-slide carousel for Threads & IG",
-  "When is my peak Meta Graph posting window?",
-  "Why did my last carousel perform well?"
-];
-
 const welcome: Message = {
   role: "assistant",
-  content: "I've reviewed your latest audience signals. What would you like to explore?"
+  content: "I can help with content and audience questions. When live Meta data is connected, I use your workspace signals to ground recommendations. What would you like to explore?"
 };
 
 function formatInline(text: string): React.ReactNode {
@@ -335,7 +330,20 @@ function ConversationItems({
 
 export function ChatInterface() {
   const reduceMotion = useReducedMotion();
-  const { data: analytics } = useAnalytics();
+  const { data: analytics, selectedAccountId } = useAnalytics();
+  const prompts = analytics?.live
+    ? [
+        "Which recent post performed best?",
+        "What patterns do you see in my recent posts?",
+        "What should I test next with my audience?",
+        "When are my strongest posting windows?"
+      ]
+    : [
+        "How can I improve engagement on my posts?",
+        "Draft a caption for my next post",
+        "What metrics should I review each week?",
+        "Help me plan a week of posts"
+      ];
   const userEmail = useDashboardStore((state) => state.userEmail);
   const voiceModeStorageKey = accountStorageKey("eduverse:voice-mode", userEmail);
   const ttsPreferenceStorageKey = accountStorageKey(TTS_PREFERENCE_STORAGE_KEY, userEmail);
@@ -352,10 +360,16 @@ export function ChatInterface() {
   // Neutral until /api/ai/status confirms the provider — avoids displaying an
   // unverified product claim if the status check fails.
   const [activeProvider, setActiveProvider] = useState<string>("AI assistant");
+  const [geminiStatus, setGeminiStatus] = useState<{ adultConfirmed: boolean; paidServiceReady: boolean } | null>(null);
+  const [geminiStatusFailed, setGeminiStatusFailed] = useState(false);
+  const [confirmingAdult, setConfirmingAdult] = useState(false);
+  const [adultConfirmError, setAdultConfirmError] = useState<string | null>(null);
+  const geminiAvailable = Boolean(geminiStatus?.adultConfirmed && geminiStatus.paidServiceReady);
   const [imageError, setImageError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loadingConversation, setLoadingConversation] = useState(false);
   const [deletingConversationId, setDeletingConversationId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Conversation | null>(null);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -459,14 +473,14 @@ export function ChatInterface() {
     prevThinkingRef.current = thinking;
     // Fire only when a reply generated in this session just finished; on
     // mount (wasThinking=false) restored history must stay silent.
-    if (!voiceMode || !wasThinking || thinking) return;
+    if (!geminiAvailable || !voiceMode || !wasThinking || thinking) return;
     const last = messages.at(-1);
     if (!last || last.role !== "assistant" || !last.content) return;
     const signature = voiceSignature(messages.length - 1, last.content);
     if (voiceSpokenRef.current === signature) return;
     voiceSpokenRef.current = signature;
     ttsToggle(messages.length - 1, last.content, ttsPresentation);
-  }, [voiceMode, thinking, messages, ttsToggle, ttsPresentation]);
+  }, [geminiAvailable, voiceMode, thinking, messages, ttsToggle, ttsPresentation]);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -498,13 +512,17 @@ export function ChatInterface() {
   useEffect(() => {
     const generation = viewGenerationRef.current;
     const cached = readChatSessionCache(chatCacheKey);
-    if (cached.conversations.length) setConversations(cached.conversations);
-    const cachedPage = cached.pages.find((page) => page.id === cached.activeId);
-    if (cachedPage) {
-      setConversationId(cachedPage.id);
-      setMessages(cachedPage.messages);
-      setHasOlderMessages(cachedPage.hasMore);
-    }
+    let canceled = false;
+    queueMicrotask(() => {
+      if (canceled) return;
+      if (cached.conversations.length) setConversations(cached.conversations);
+      const cachedPage = cached.pages.find((page) => page.id === cached.activeId);
+      if (cachedPage) {
+        setConversationId(cachedPage.id);
+        setMessages(cachedPage.messages);
+        setHasOlderMessages(cachedPage.hasMore);
+      }
+    });
     fetch("/api/chat")
       .then(async (r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -521,6 +539,7 @@ export function ChatInterface() {
         }
       })
       .catch(() => undefined);
+    return () => { canceled = true; };
   }, [chatCacheKey]);
 
   const openConversation = async (id: string) => {
@@ -554,9 +573,12 @@ export function ChatInterface() {
     }
   };
 
+  const requestDeleteConversation = (conversation: Conversation) => {
+    setConversationError(null);
+    setPendingDelete(conversation);
+  };
+
   const deleteConversation = async (conversation: Conversation) => {
-    const title = conversation.title || "this conversation";
-    if (!window.confirm(`Delete “${title}”? Its messages will also be deleted.`)) return;
     setDeletingConversationId(conversation.id);
     setConversationError(null);
     try {
@@ -603,12 +625,35 @@ export function ChatInterface() {
 
   useEffect(() => {
     fetch("/api/ai/status", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
+      .then((response) => {
+        if (!response.ok) throw new Error("AI status unavailable");
+        return response.json();
+      })
       .then((data) => {
         if (data?.displayName) setActiveProvider(data.displayName);
+        if (data) setGeminiStatus({ adultConfirmed: Boolean(data.adultConfirmed), paidServiceReady: Boolean(data.paidServiceReady) });
+        else throw new Error("AI status unavailable");
       })
-      .catch(() => undefined);
+      .catch(() => setGeminiStatusFailed(true));
   }, []);
+
+  async function confirmAdultUse() {
+    if (confirmingAdult) return;
+    setConfirmingAdult(true);
+    setAdultConfirmError(null);
+    try {
+      const result = await confirmGeminiAdultAccess();
+      if (result.error) {
+        setAdultConfirmError(result.error);
+        return;
+      }
+      setGeminiStatus((current) => current ? { ...current, adultConfirmed: true } : current);
+    } catch {
+      setAdultConfirmError("Could not save your confirmation. Please try again.");
+    } finally {
+      setConfirmingAdult(false);
+    }
+  }
 
   const prevMessageCountRef = useRef(messages.length);
   // Autoscroll only when the reader is already near the bottom — scrolling to
@@ -709,6 +754,7 @@ export function ChatInterface() {
 
   async function handleSubmit(e?: FormEvent) {
     e?.preventDefault();
+    if (!geminiAvailable) return;
     const question = input.trim();
     if ((!question && !imagePreview) || thinking) return;
 
@@ -748,34 +794,8 @@ export function ChatInterface() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           conversationId,
-          messages: modelMessages,
-          workspaceSnapshot: analytics?.live ? {
-            accounts: analytics.accounts.slice(0, 10).map(({ name, platform, handle, followers }) => ({ name, platform, handle, followers })),
-            metrics: analytics.metrics.slice(0, 8).map(({ label, value, suffix }) => ({ label, value, suffix })),
-            recentPosts: analytics.recentPosts.slice(0, 5).map(({ platform, accountLabel, date, post, likes, comments, shares, reach, mediaType }) => ({
-              platform,
-              accountLabel,
-              date,
-              post: post.slice(0, 300),
-              likes,
-              comments,
-              shares,
-              reach,
-              mediaType
-            })),
-            memory: analytics.memoryItems.slice(0, 4).map((item) => item.slice(0, 200)),
-            bestTimes: analytics.bestTimes ? {
-              timezone: analytics.bestTimes.timezone,
-              sampleSize: analytics.bestTimes.sampleSize,
-              confidence: analytics.bestTimes.confidence,
-              windows: analytics.bestTimes.windows.slice(0, 3).map(({ label, score, avgEngagement, postCount }) => ({ label, score, avgEngagement, postCount })),
-              byAccount: analytics.bestTimes.byAccount.slice(0, 4).map(({ accountLabel, platform, window }) => ({
-                accountLabel,
-                platform,
-                window: { label: window.label, score: window.score, avgEngagement: window.avgEngagement, postCount: window.postCount }
-              }))
-            } : null
-          } : undefined
+          selectedAccountId: selectedAccountId || undefined,
+          messages: modelMessages
         }),
         signal: requestTimeout
       });
@@ -885,7 +905,7 @@ export function ChatInterface() {
                 setConversationsOpen(false);
                 void openConversation(id);
               }}
-              onDelete={(conversation) => void deleteConversation(conversation)}
+              onDelete={requestDeleteConversation}
             />
           </div>
         )}
@@ -913,7 +933,7 @@ export function ChatInterface() {
             deletingId={deletingConversationId}
             error={conversationError}
             onSelect={(id) => void openConversation(id)}
-            onDelete={(conversation) => void deleteConversation(conversation)}
+            onDelete={requestDeleteConversation}
           />
         </div>
 
@@ -1148,6 +1168,29 @@ export function ChatInterface() {
             <p role="alert" className="mb-2 text-xs text-danger">{imageError}</p>
           )}
 
+          {geminiStatus === null && !geminiStatusFailed && (
+            <p className="mb-2 text-xs text-mutedText" role="status">Checking AI access…</p>
+          )}
+          {geminiStatusFailed && (
+            <p className="mb-2 rounded-xl border border-danger/25 bg-danger/5 px-3 py-2 text-xs text-danger" role="alert">
+              Could not check AI access. Refresh this page to try again.
+            </p>
+          )}
+          {geminiStatus && !geminiStatus.paidServiceReady && (
+            <p className="mb-2 rounded-xl border border-borderSoft bg-surface px-3 py-2 text-xs leading-5 text-mutedText" role="status">
+              AI features are unavailable until EduVerse confirms an active paid Gemini API project.
+            </p>
+          )}
+          {geminiStatus?.paidServiceReady && !geminiStatus.adultConfirmed && (
+            <div className="mb-2 flex flex-col gap-2 rounded-xl border border-primary/25 bg-accent-soft px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs leading-5 text-mutedText">EduVerse AI is for adults 18 and older. Confirm your age to continue.</p>
+              <Button className="shrink-0" disabled={confirmingAdult} onClick={() => void confirmAdultUse()} size="sm" type="button" variant="secondary">
+                {confirmingAdult ? "Saving…" : "I’m 18 or older"}
+              </Button>
+              {adultConfirmError && <p className="text-xs text-danger" role="alert">{adultConfirmError}</p>}
+            </div>
+          )}
+
           {recorder.state === "recording" && (
             <div className="mb-2 flex items-center gap-3 rounded-2xl border border-primary/40 bg-accent-soft px-3 py-2" role="status">
               <LevelMeter onLevel={recorder.onLevel} />
@@ -1189,9 +1232,10 @@ export function ChatInterface() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
+              disabled={!geminiAvailable}
               aria-label="Attach image"
               title="Attach image"
-              className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-borderSoft text-mutedText transition hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+              className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-borderSoft text-mutedText transition hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ImageIcon aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -1210,7 +1254,7 @@ export function ChatInterface() {
               <button
                 type="button"
                 onClick={() => void recorder.start()}
-                disabled={transcribing}
+                disabled={transcribing || !geminiAvailable}
                 aria-label="Record a voice message"
                 title="Record a voice message"
                 className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-borderSoft text-mutedText transition hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
@@ -1226,16 +1270,17 @@ export function ChatInterface() {
               ref={textareaRef}
               id="chat-message"
               rows={1}
-              className="max-h-40 min-w-0 flex-1 resize-none rounded-2xl border border-borderSoft bg-surface px-4 py-3 text-sm text-ink outline-none transition-[border-color,box-shadow] placeholder:text-faintText focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40"
+              className="max-h-40 min-w-0 flex-1 resize-none rounded-2xl border border-borderSoft bg-surface px-4 py-3 text-sm text-ink outline-none transition-[border-color,box-shadow] placeholder:text-faintText focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
               placeholder="Ask a question…"
               value={input}
+              disabled={!geminiAvailable}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
             />
 
             <Button
               aria-label="Send message"
-              disabled={(!input.trim() && !imagePreview) || thinking}
+              disabled={!geminiAvailable || (!input.trim() && !imagePreview) || thinking}
               size="icon"
               type="submit"
               className="h-11 w-11 shrink-0 bg-ink text-background hover:bg-ink/90"
@@ -1267,6 +1312,19 @@ export function ChatInterface() {
           </p>
         </div>
       </section>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={`Delete “${pendingDelete?.title || "this conversation"}”?`}
+        description="Its messages will be deleted too. This can’t be undone."
+        confirmLabel="Delete conversation"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const target = pendingDelete;
+          setPendingDelete(null);
+          if (target) void deleteConversation(target);
+        }}
+      />
     </div>
   );
 }
