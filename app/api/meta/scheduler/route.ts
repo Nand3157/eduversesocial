@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { processDueMetaPosts } from "@/lib/meta-scheduler";
+import { runAccountHealthSweep } from "@/lib/account-health";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient, hasServiceConfig } from "@/lib/supabase/service";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -30,7 +31,16 @@ export async function POST(request: Request) {
   if (!(await checkRateLimit(`scheduler:${ip}`, 10, 60_000)).allowed) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const supabase = createServiceClient();
   if (!supabase || !hasServiceConfig()) return NextResponse.json({ error: "Scheduler database access is not configured. Set SUPABASE_SERVICE_ROLE_KEY." }, { status: 503 });
-  return NextResponse.json(await processDueMetaPosts(supabase));
+  const result = await processDueMetaPosts(supabase);
+  // The daily cron is the only guaranteed wake-up, so account health alerts
+  // (expired tokens, revoked permissions, failed publishes, stalled syncs) are
+  // refreshed here as well as on each notifications visit. A health failure
+  // must never fail the publish run.
+  const health = await runAccountHealthSweep(supabase).catch((cause) => {
+    logger.warn("account_health_sweep_failed", { reason: cause instanceof Error ? cause.message : "unknown" });
+    return { workspaces: 0, issues: 0 };
+  });
+  return NextResponse.json({ ...result, health });
 }
 
 const patchSchema = z.object({
