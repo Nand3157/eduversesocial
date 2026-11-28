@@ -139,6 +139,27 @@ export async function POST(request: Request) {
     if (safe.errorCode === "META_PERMISSION_ERROR") {
       safe.message = `${safe.message} Grant publish access (pages_manage_posts for Pages, instagram_content_publish for Instagram) under App Review → Permissions and Features in the Meta developer dashboard, then reconnect the account.`;
     }
+
+    // Record the rejected attempt as a failed post, the same fact the scheduled
+    // path writes, so account health monitoring raises its publish-failure alert
+    // on the next check instead of the failure only living in this response.
+    const { error: recordError } = await supabase.from("scheduled_posts").insert({
+      workspace_id: member.workspace_id,
+      user_id: user.id,
+      platform: input.platform,
+      account_id: account.id,
+      content: finalCaption,
+      media: input.mediaUrls || [],
+      media_type: input.mediaType,
+      scheduled_at: new Date().toISOString(),
+      status: "FAILED",
+      error: safe.message,
+      // Immediate attempts are not idempotent; a fresh id keeps the unique
+      // constraint from ever colliding with a scheduled post.
+      idempotency_key: globalThis.crypto.randomUUID()
+    });
+    // The caller's response must not change because the record failed to save.
+    if (recordError) logger.warn("publish_failure_record_failed", { platform: input.platform, reason: recordError.message });
     const status = safe.errorCode === "META_AUTH_ERROR" ? 401 : safe.errorCode === "META_PERMISSION_ERROR" ? 403 : safe.errorCode === "META_RATE_LIMIT" ? 429 : safe.errorCode === "META_INVALID_MEDIA" ? 400 : 502;
     return NextResponse.json(safe, { status });
   }
