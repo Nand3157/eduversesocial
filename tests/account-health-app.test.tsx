@@ -211,6 +211,116 @@ describe("account health persistence through the notifications path", () => {
   });
 });
 
+/**
+ * One test per monitored condition, end to end through the real code path:
+ * stored facts -> assessment -> persisted notification -> panel wording. Each
+ * test then removes the cause and proves the alert goes quiet and resolves.
+ */
+describe("one distinct alert per monitored condition", () => {
+  const NOW = new Date("2026-11-27T12:00:00.000Z");
+  const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 60 * 60 * 1000).toISOString();
+  const daysAhead = (days: number) => new Date(NOW.getTime() + days * DAY).toISOString();
+
+  function dbWith(rows: { social_accounts?: Row[]; scheduled_posts?: Row[]; analytics_cache?: Row[]; notifications?: Row[] }) {
+    return fakeDb({
+      social_accounts: rows.social_accounts ?? [],
+      scheduled_posts: rows.scheduled_posts ?? [],
+      analytics_cache: rows.analytics_cache ?? [],
+      notifications: rows.notifications ?? []
+    });
+  }
+  const alerts = (db: ReturnType<typeof dbWith>) => ((db.tables.notifications ?? []) as Row[]).filter((row) => row.type === "account_health");
+  const client = (db: ReturnType<typeof dbWith>) => db as unknown as SupabaseClient;
+
+  it("alerts when a Meta token expired, and stays quiet before it does", async () => {
+    const db = dbWith({ social_accounts: [{ ...account(), workspace_id: WORKSPACE, token_expires_at: hoursAgo(1) }] });
+    const report = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(report.issues.map((issue) => issue.kind)).toEqual(["token_expired"]);
+    const [alert] = alerts(db);
+    expect(alert?.title).toBe("Reconnect EduVerse Page");
+    expect(String(alert?.body)).toContain("expired");
+    const text = (await renderPanel(report)).textContent ?? "";
+    expect(text).toContain("CRITICAL · TOKEN EXPIRED · FACEBOOK");
+
+    (db.tables.social_accounts[0] as Row).token_expires_at = daysAhead(60);
+    const quiet = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(quiet.issues).toEqual([]);
+    expect(alerts(db).every((row) => Boolean(row.read_at))).toBe(true);
+  });
+
+  it("alerts when Meta permissions changed, and stays quiet when every grant is present", async () => {
+    const db = dbWith({ social_accounts: [{ ...account(), workspace_id: WORKSPACE, status: "permission_required" }] });
+    const report = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(report.issues.map((issue) => issue.kind)).toEqual(["permission_changed"]);
+    const [alert] = alerts(db);
+    expect(alert?.title).toBe("EduVerse Page permissions changed");
+    expect(String(alert?.body)).toContain("Meta no longer grants this account");
+    const text = (await renderPanel(report)).textContent ?? "";
+    expect(text).toContain("CRITICAL · PERMISSIONS CHANGED · FACEBOOK");
+
+    (db.tables.social_accounts[0] as Row).status = "active";
+    const quiet = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(quiet.issues).toEqual([]);
+    expect(alerts(db).every((row) => Boolean(row.read_at))).toBe(true);
+  });
+
+  it("alerts when publishing failed, and stays quiet once the post publishes", async () => {
+    const db = dbWith({
+      social_accounts: [{ ...account(), workspace_id: WORKSPACE }],
+      scheduled_posts: [{ account_id: ACCOUNT_ID, workspace_id: WORKSPACE, status: "FAILED", content: "Lesson launch", error: "Meta denied this request.", updated_at: hoursAgo(1) }]
+    });
+    const report = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(report.issues.map((issue) => issue.kind)).toEqual(["publishing_failed"]);
+    const [alert] = alerts(db);
+    expect(alert?.title).toBe("Publishing failed for EduVerse Page");
+    expect(String(alert?.body)).toContain("Meta denied this request.");
+    const text = (await renderPanel(report)).textContent ?? "";
+    expect(text).toContain("CRITICAL · PUBLISHING FAILED · FACEBOOK");
+
+    (db.tables.scheduled_posts[0] as Row).status = "PUBLISHED";
+    const quiet = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(quiet.issues).toEqual([]);
+    expect(alerts(db).every((row) => Boolean(row.read_at))).toBe(true);
+  });
+
+  it("alerts when analytics stopped syncing, and stays quiet while they are fresh", async () => {
+    const db = dbWith({
+      social_accounts: [{ ...account(), workspace_id: WORKSPACE }],
+      analytics_cache: [{ social_account_id: ACCOUNT_ID, updated_at: hoursAgo(72) }]
+    });
+    const report = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(report.issues.map((issue) => issue.kind)).toEqual(["analytics_stalled"]);
+    const [alert] = alerts(db);
+    expect(alert?.title).toBe("Analytics stopped syncing for EduVerse Page");
+    expect(String(alert?.body)).toContain("72 hours ago");
+    const text = (await renderPanel(report)).textContent ?? "";
+    expect(text).toContain("WARNING · ANALYTICS NOT SYNCING · FACEBOOK");
+
+    (db.tables.analytics_cache[0] as Row).updated_at = hoursAgo(1);
+    const quiet = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(quiet.issues).toEqual([]);
+    expect(alerts(db).every((row) => Boolean(row.read_at))).toBe(true);
+  });
+
+  it("resolves stored alerts after the last account is disconnected", async () => {
+    const db = dbWith({
+      social_accounts: [{ ...account(), workspace_id: WORKSPACE, status: "disconnected" }],
+      notifications: [{
+        id: "33333333-3333-4333-8333-333333333333",
+        workspace_id: WORKSPACE,
+        type: "account_health",
+        title: "Reconnect EduVerse Page",
+        body: "The Meta access token for EduVerse Page expired.",
+        read_at: null,
+        created_at: hoursAgo(30)
+      }]
+    });
+    const report = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
+    expect(report).toMatchObject({ accountsChecked: 0, issues: [] });
+    expect(alerts(db).every((row) => Boolean(row.read_at))).toBe(true);
+  });
+});
+
 describe("account health panel rendering", () => {
   function reportForNow(): AccountHealthReport {
     const now = new Date();

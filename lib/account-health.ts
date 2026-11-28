@@ -239,6 +239,27 @@ export function assessAccountHealth(input: {
 }
 
 /**
+ * Marks unread health alerts read once their issue no longer applies. Shared by
+ * the normal check and the "nothing connected" path so both clear the inbox.
+ */
+async function resolveClearedAlerts(supabase: SupabaseClient, workspaceId: string, liveIds: Set<string>, checkedAt: string) {
+  const { data: openAlerts, error } = await supabase
+    .from("notifications")
+    .select("id")
+    .eq("workspace_id", workspaceId)
+    .eq("type", "account_health")
+    .is("read_at", null);
+  if (error) {
+    logger.warn("account_health_notification_scan_failed", { workspaceId, reason: error.message });
+    return;
+  }
+  const resolvedIds = ((openAlerts ?? []) as Array<{ id: string }>).map((row) => row.id).filter((id) => !liveIds.has(id));
+  if (!resolvedIds.length) return;
+  const { error: updateError } = await supabase.from("notifications").update({ read_at: checkedAt }).in("id", resolvedIds);
+  if (updateError) logger.warn("account_health_notification_resolve_failed", { workspaceId, reason: updateError.message });
+}
+
+/**
  * Loads a workspace's stored account facts, records new health alerts as
  * notifications, resolves alerts whose issue has cleared, and returns the
  * current report. Safe to call on every notifications visit.
@@ -256,7 +277,13 @@ export async function checkWorkspaceAccountHealth(
   if (accountsError) throw new Error(accountsError.message);
   const accounts = (rows ?? []) as HealthAccount[];
   const checkedAt = now.toISOString();
-  if (!accounts.length) return { checkedAt, accountsChecked: 0, issues: [] };
+  if (!accounts.length) {
+    // Nothing is connected any more, so every stored health alert is stale.
+    // Resolve them here too: otherwise a workspace that disconnects its last
+    // account keeps unread health alerts in the inbox forever.
+    await resolveClearedAlerts(supabase, workspaceId, new Set(), checkedAt);
+    return { checkedAt, accountsChecked: 0, issues: [] };
+  }
 
   const accountIds = accounts.map((account) => account.id);
   const [failedResult, cacheResult] = await Promise.all([
@@ -307,18 +334,7 @@ export async function checkWorkspaceAccountHealth(
 
   // Clear alerts whose underlying issue no longer applies (reconnected token,
   // published retry, fresh sync). Only unread health alerts are touched.
-  const { data: openAlerts } = await supabase
-    .from("notifications")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("type", "account_health")
-    .is("read_at", null);
-  const liveIds = new Set(issues.map((issue) => issue.id));
-  const resolvedIds = ((openAlerts ?? []) as Array<{ id: string }>).map((row) => row.id).filter((id) => !liveIds.has(id));
-  if (resolvedIds.length) {
-    const { error } = await supabase.from("notifications").update({ read_at: checkedAt }).in("id", resolvedIds);
-    if (error) logger.warn("account_health_notification_resolve_failed", { workspaceId, reason: error.message });
-  }
+  await resolveClearedAlerts(supabase, workspaceId, new Set(issues.map((issue) => issue.id)), checkedAt);
 
   return { checkedAt, accountsChecked: accounts.length, issues };
 }

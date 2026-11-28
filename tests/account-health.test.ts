@@ -77,6 +77,9 @@ describe("account health monitoring", () => {
 
     // Legacy rows that never recorded scopes are unknown, not revoked.
     expect(assess({ accounts: [account({ platform: "facebook", scopes: [] })] })).toHaveLength(0);
+
+    // Every required grant present: no permission alert.
+    expect(assess({ accounts: [account({ platform: "facebook", scopes: ["pages_read_engagement", "read_insights"] })] })).toHaveLength(0);
   });
 
   it("alerts when a scheduled publish failed recently, not for old failures", () => {
