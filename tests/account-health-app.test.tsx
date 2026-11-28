@@ -201,7 +201,7 @@ describe("account health persistence through the notifications path", () => {
       analytics_cache: [],
       notifications: []
     });
-    const result = await runAccountHealthSweep(db as unknown as SupabaseClient);
+    const result = await runAccountHealthSweep(db as unknown as SupabaseClient, 25, { verifyTokens: async () => null });
     expect(result.workspaces).toBe(2);
     expect(result.issues).toBe(1);
     const alerts = (db.tables.notifications as Row[]).filter((row) => row.type === "account_health");
@@ -300,6 +300,23 @@ describe("one distinct alert per monitored condition", () => {
     const quiet = await checkWorkspaceAccountHealth(client(db), WORKSPACE, NOW);
     expect(quiet.issues).toEqual([]);
     expect(alerts(db).every((row) => Boolean(row.read_at))).toBe(true);
+  });
+
+  it("verifies unexpiring tokens on the sweep and alerts when Meta revoked one", async () => {
+    const db = dbWith({ social_accounts: [{ ...account(), workspace_id: WORKSPACE, token_expires_at: null, encrypted_token: "enc" }] });
+    const result = await runAccountHealthSweep(client(db), 25, { verifyTokens: async () => ({ valid: false }) });
+    expect(result).toEqual({ workspaces: 1, issues: 1 });
+    // The account is now stored as expired, so later checks alert without Meta.
+    expect((db.tables.social_accounts[0] as Row).status).toBe("expired");
+    expect(alerts(db)[0]?.title).toBe("Reconnect EduVerse Page");
+  });
+
+  it("leaves unexpiring tokens alone when Meta cannot confirm them", async () => {
+    const db = dbWith({ social_accounts: [{ ...account(), workspace_id: WORKSPACE, token_expires_at: null, encrypted_token: "enc" }] });
+    const result = await runAccountHealthSweep(client(db), 25, { verifyTokens: async () => null });
+    expect(result).toEqual({ workspaces: 1, issues: 0 });
+    expect((db.tables.social_accounts[0] as Row).status).toBe("active");
+    expect(alerts(db)).toHaveLength(0);
   });
 
   it("resolves stored alerts after the last account is disconnected", async () => {

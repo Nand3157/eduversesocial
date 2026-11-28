@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mapLimit } from "@/lib/async";
 import { logger } from "@/lib/logger";
 import { THREADS_REQUIRED_PERMISSIONS } from "@/lib/meta-config";
+import { createMetaTokenVerifier } from "@/lib/meta-token-verify";
 
 /**
  * Account health monitoring.
@@ -16,6 +17,10 @@ import { THREADS_REQUIRED_PERMISSIONS } from "@/lib/meta-config";
  *   token expiry / permission loss -> social_accounts (token_expires_at, status, scopes)
  *   publishing failures            -> scheduled_posts (status = FAILED)
  *   analytics sync freshness       -> analytics_cache (updated_at per account)
+ *
+ * Facebook Page tokens carry no expiry, so the cron sweep additionally asks
+ * Meta's /debug_token whether each such token is still valid and records a
+ * revoked one as `status = expired` — the same evidence the date check uses.
  *
  * Detected issues are written to `public.notifications` with stable ids so a
  * check can run on every visit and on the daily cron without duplicating alerts.
@@ -64,7 +69,15 @@ export type HealthAccount = {
   status: string;
   scopes: string[] | null;
   token_expires_at: string | null;
+  /** Only selected for token verification; never rendered. */
+  encrypted_token?: string | null;
 };
+
+/**
+ * Asks Meta whether a stored token is still accepted. `null` means "could not
+ * tell" and must never be treated as a revocation.
+ */
+export type TokenVerifier = (encryptedToken: string) => Promise<{ valid: boolean } | null>;
 
 export type HealthFailedPost = {
   account_id: string;
@@ -267,11 +280,12 @@ async function resolveClearedAlerts(supabase: SupabaseClient, workspaceId: strin
 export async function checkWorkspaceAccountHealth(
   supabase: SupabaseClient,
   workspaceId: string,
-  now = new Date()
+  now = new Date(),
+  options: { verifyTokens?: TokenVerifier } = {}
 ): Promise<AccountHealthReport> {
   const { data: rows, error: accountsError } = await supabase
     .from("social_accounts")
-    .select("id,external_id,display_name,username,handle,platform,status,scopes,token_expires_at")
+    .select("id,external_id,display_name,username,handle,platform,status,scopes,token_expires_at,encrypted_token")
     .eq("workspace_id", workspaceId)
     .neq("status", "disconnected");
   if (accountsError) throw new Error(accountsError.message);
@@ -283,6 +297,27 @@ export async function checkWorkspaceAccountHealth(
     // account keeps unread health alerts in the inbox forever.
     await resolveClearedAlerts(supabase, workspaceId, new Set(), checkedAt);
     return { checkedAt, accountsChecked: 0, issues: [] };
+  }
+
+  // Tokens without a recorded expiry (Facebook Page tokens) can only be proven
+  // expired by asking Meta. This runs on the cron sweep only: it costs a Graph
+  // call per such account, so a dashboard visit must not pay for it.
+  const verify = options.verifyTokens;
+  if (verify) {
+    const unverified = accounts.filter((account) => account.status === "active" && !account.token_expires_at && account.encrypted_token);
+    if (unverified.length) {
+      const verdicts = await mapLimit(unverified, 3, async (account) => {
+        const verdict = await verify(account.encrypted_token!).catch(() => null);
+        return { account, verdict };
+      });
+      const revoked = verdicts.filter((entry) => entry.verdict?.valid === false).map((entry) => entry.account);
+      if (revoked.length) {
+        const { error } = await supabase.from("social_accounts").update({ status: "expired" }).in("id", revoked.map((account) => account.id));
+        if (error) logger.warn("account_health_token_status_write_failed", { workspaceId, reason: error.message });
+        // Reflect the write in memory so this same check raises the alert now.
+        else revoked.forEach((account) => { account.status = "expired"; });
+      }
+    }
   }
 
   const accountIds = accounts.map((account) => account.id);
@@ -343,7 +378,14 @@ export async function checkWorkspaceAccountHealth(
  * Cron-side sweep: checks every workspace that still has connected accounts so
  * alerts appear even when nobody opens the dashboard. Service-role only.
  */
-export async function runAccountHealthSweep(supabase: SupabaseClient, maxWorkspaces = 25) {
+export async function runAccountHealthSweep(
+  supabase: SupabaseClient,
+  maxWorkspaces = 25,
+  options: { verifyTokens?: TokenVerifier } = {}
+) {
+  // Verify unexpiring tokens here (the only place with a service-role budget);
+  // a caller can inject its own verifier, including one that skips the call.
+  const verifyTokens = options.verifyTokens ?? createMetaTokenVerifier();
   const { data, error } = await supabase
     .from("social_accounts")
     .select("workspace_id")
@@ -358,7 +400,7 @@ export async function runAccountHealthSweep(supabase: SupabaseClient, maxWorkspa
   // cron well inside its function budget without bursting the database.
   const counts = await mapLimit(workspaceIds, 3, async (workspaceId) => {
     try {
-      const report = await checkWorkspaceAccountHealth(supabase, workspaceId);
+      const report = await checkWorkspaceAccountHealth(supabase, workspaceId, undefined, { verifyTokens });
       return report.issues.length;
     } catch (cause) {
       logger.warn("account_health_check_failed", { workspaceId, reason: cause instanceof Error ? cause.message : "unknown" });
