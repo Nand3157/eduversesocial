@@ -59,7 +59,10 @@ export function AccountHealthPanel({ report }: { report: AccountHealthReport }) 
 
   return (
     <Card className={report.issues.length ? "border-danger/30" : "border-success/30"}>
-      <CardHeader>
+      {/* Header-only card when healthy: CardHeader ships pb-0 so a following
+          CardContent can sit flush, which left this state cramped against the
+          bottom border. Restore symmetric padding when there is no body. */}
+      <CardHeader className={report.issues.length ? undefined : "pb-6"}>
         <CardTitle className="flex flex-wrap items-center gap-2">
           {report.issues.length ? (
             <AlertTriangle aria-hidden="true" className={critical ? "h-5 w-5 text-danger" : "h-5 w-5 text-[var(--warn)]"} />
@@ -67,7 +70,9 @@ export function AccountHealthPanel({ report }: { report: AccountHealthReport }) 
             <CheckCircle2 aria-hidden="true" className="h-5 w-5 text-success" />
           )}
           Account health
-          <span className="ml-auto mono text-[10px] tracking-[0.12em] text-faintText">
+          {/* Own line on phones (a wrapped `ml-auto` pill floated right with a
+              dead gap); right-aligned beside the title once there is room. */}
+          <span className="mono basis-full text-[10px] tracking-[0.12em] text-faintText sm:ml-auto sm:basis-auto">
             {report.issues.length ? `${report.issues.length} OPEN${critical ? ` · ${critical} CRITICAL` : ""}` : "ALL HEALTHY"}
           </span>
         </CardTitle>
@@ -75,7 +80,9 @@ export function AccountHealthPanel({ report }: { report: AccountHealthReport }) 
           {report.issues.length
             ? "Meta tokens, permissions, publishing, and analytics sync are monitored per connected account."
             : "All connected Meta accounts are syncing, permitted, and publishing normally."}
-          <span className="ml-1 text-faintText"> Checked {checkedLabel} UTC · {report.accountsChecked} account{report.accountsChecked === 1 ? "" : "s"}.</span>
+          <span className="mt-1 block text-xs text-faintText">
+            Checked {checkedLabel} UTC · {report.accountsChecked} account{report.accountsChecked === 1 ? "" : "s"}
+          </span>
         </CardDescription>
       </CardHeader>
       {report.issues.length > 0 && (

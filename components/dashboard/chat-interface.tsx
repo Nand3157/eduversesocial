@@ -918,7 +918,7 @@ export function ChatInterface() {
             deletingId={deletingConversationId}
             error={conversationError}
             onSelect={(id) => void openConversation(id)}
-            onDelete={(conversation) => void deleteConversation(conversation)}
+            onDelete={requestDeleteConversation}
           />
         </div>
 
