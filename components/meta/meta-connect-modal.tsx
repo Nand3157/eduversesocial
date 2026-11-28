@@ -86,7 +86,7 @@ export function MetaConnectModal({ isOpen, onClose, onConnected }: MetaConnectMo
   const disconnectAccount = async (account: MetaAccount) => {
     setLoadingAccounts(true);
     try {
-      const response = await fetch("/api/meta/connect", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountId: account.id }) });
+      const response = await fetch("/api/meta/connect", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountId: account.id, platform: account.platform }) });
       if (!response.ok) throw new Error("Disconnect failed.");
       const next = connectedList.filter((item) => !(item.id === account.id && item.platform === account.platform));
       setConnectedList(next);

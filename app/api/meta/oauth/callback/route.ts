@@ -5,17 +5,30 @@ import { createClient } from "@/lib/supabase/server";
 import { encrypt } from "@/lib/crypto";
 import { MetaFacebookService } from "@/lib/meta-api";
 import { logger } from "@/lib/logger";
+import { verifyOAuthState } from "@/lib/oauth-state";
+import { SITE_URL } from "@/lib/site";
 export async function GET(request: Request) {
-  const url = new URL(request.url); const jar = await cookies(); const state = url.searchParams.get("state"); const expected = jar.get("meta_oauth_state")?.value;
-  const fail = (code: string) => NextResponse.redirect(new URL(`/dashboard/settings?meta=${code}`, request.url));
+  const url = new URL(request.url);
+  const jar = await cookies();
+  const state = url.searchParams.get("state");
+  const expected = jar.get("meta_oauth_state")?.value;
+  const fail = (code: string) => {
+    const response = NextResponse.redirect(new URL(`/dashboard/settings?meta=${code}`, SITE_URL));
+    response.cookies.delete("meta_oauth_state");
+    return response;
+  };
   if (url.searchParams.get("error")) return fail("denied");
-  if (!state || !expected || state !== expected) return fail("state_invalid"); const code = url.searchParams.get("code"); if (!code || !META_APP_ID || !META_APP_SECRET || !META_REDIRECT_URI) return fail("oauth_failed");
+  const supabase = await createClient();
+  const { data: { user } } = supabase ? await supabase.auth.getUser() : { data: { user: null } };
+  if (!supabase || !user) return fail("not_authenticated");
+  if (!verifyOAuthState(expected, state, user.id)) return fail("state_invalid");
+  const code = url.searchParams.get("code"); if (!code || !META_APP_ID || !META_APP_SECRET || !META_REDIRECT_URI) return fail("oauth_failed");
   try {
     const tokenUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token`); tokenUrl.searchParams.set("client_id", META_APP_ID); tokenUrl.searchParams.set("client_secret", META_APP_SECRET); tokenUrl.searchParams.set("redirect_uri", META_REDIRECT_URI); tokenUrl.searchParams.set("code", code);
     const tokenResponse = await fetch(tokenUrl, { cache: "no-store", signal: AbortSignal.timeout(15_000) }); const token = await tokenResponse.json() as { access_token?: string; expires_in?: number }; if (!tokenResponse.ok || !token.access_token) return fail("code_invalid");
-    // Exchange short-lived user token (1-2h) for long-lived (30d). Page tokens
-    // derived from a long-lived user token are themselves long-lived for 30 days,
-    // so this eliminates frequent re-verify in Dev Mode.
+    // Exchange the short-lived user token when possible. The Page token
+    // returned by /me/accounts has no fixed expiry in the normal flow, though
+    // Meta can invalidate it when permissions or account access change.
     let userToken = token.access_token;
     try {
       const llUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token`);
@@ -29,7 +42,6 @@ export async function GET(request: Request) {
     } catch {
       // keep short-lived token as fallback
     }
-    const supabase = await createClient(); const { data: { user } } = supabase ? await supabase.auth.getUser() : { data: { user: null } }; if (!supabase || !user) return fail("not_authenticated");
     const { data: member } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", user.id).limit(1).maybeSingle(); if (!member) return fail("workspace_missing");
     const facebook = new MetaFacebookService(userToken);
     const pages = await facebook.pages();
@@ -40,9 +52,8 @@ export async function GET(request: Request) {
     const grantedScopes = await facebook.permissions()
       .then(({ data }) => (data ?? []).filter((permission) => permission.status === "granted").map((permission) => permission.permission))
       .catch(() => [] as string[]);
-    // Page tokens from a long-lived user token are long-lived for 30 days, so
-    // token_expires_at is left null. Re-auth is needed only every ~30d or on
-    // password/deauth.
+    // Page tokens from this flow have no fixed expiry, so token_expires_at is
+    // left null. Meta can still invalidate them when access or permissions change.
     let permissionRequired = false;
     const hasPageReadGrant = grantedScopes.includes("pages_read_engagement");
     for (const page of pages.data || []) {
@@ -62,7 +73,7 @@ export async function GET(request: Request) {
         if (instagramSaveError) throw instagramSaveError;
       }
     }
-    const response = NextResponse.redirect(new URL(`/dashboard/settings?meta=${permissionRequired ? "permission_required" : "connected"}`, request.url)); response.cookies.delete("meta_oauth_state"); return response;
+    const response = NextResponse.redirect(new URL(`/dashboard/settings?meta=${permissionRequired ? "permission_required" : "connected"}`, SITE_URL)); response.cookies.delete("meta_oauth_state"); return response;
   } catch (error) {
     logger.error("meta_oauth_callback_failed", { reason: error instanceof Error ? error.message : "unknown" });
     return fail("connection_failed");

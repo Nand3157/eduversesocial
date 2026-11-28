@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 import { generateSpeech, TtsConfigError } from "@/lib/ai/text-to-speech";
+import { geminiAccessBlock } from "@/lib/ai/eligibility";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +24,8 @@ export async function POST(request: Request) {
   if (!user) return Response.json({ error: "Unauthorized." }, { status: 401 });
   // Email verification gate matches the chat route.
   if (!user.email_confirmed_at) return Response.json({ error: "Verify your email to use read aloud." }, { status: 403 });
+  const accessBlock = geminiAccessBlock(user);
+  if (accessBlock) return Response.json({ error: accessBlock.message, errorCode: accessBlock.errorCode }, { status: accessBlock.status });
 
   // One short TTS call per click; tighter than chat because a reply can be
   // replayed, and the free-tier TTS quota is small.
@@ -29,7 +33,9 @@ export async function POST(request: Request) {
     return Response.json({ error: "Too many read-aloud requests. Please try again in a minute." }, { status: 429 });
   }
 
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request, 16_384);
+  if (!body.ok) return Response.json({ error: body.reason === "too_large" ? "Read-aloud request is too large." : "Invalid read-aloud request." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = requestSchema.safeParse(body.value);
   if (!parsed.success) return Response.json({ error: "Invalid read-aloud request." }, { status: 400 });
 
   try {

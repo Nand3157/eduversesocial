@@ -2,9 +2,11 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { z } from "zod";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
-import { assertHttpsMedia } from "@/lib/meta-api";
 import { logger } from "@/lib/logger";
 import { getGeminiModel } from "@/lib/ai/model";
+import { geminiAccessBlock } from "@/lib/ai/eligibility";
+import { readJsonBody } from "@/lib/http/read-json-body";
+import { fetchSafePublicUrl } from "@/lib/http/safe-public-fetch";
 
 export const runtime = "nodejs";
 
@@ -23,33 +25,6 @@ const hookSchema = z.object({
 const GEMINI_MODEL = getGeminiModel(process.env.GEMINI_HOOK_MODEL || "gemini-3.5-flash-lite");
 const MAX_LINK_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_LINK_TEXT_BYTES = 16 * 1024;
-
-async function readLimitedBody(response: Response, limit: number): Promise<Buffer | null> {
-  const contentLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > limit) {
-    await response.body?.cancel().catch(() => undefined);
-    return null;
-  }
-  const reader = response.body?.getReader();
-  if (!reader) return Buffer.alloc(0);
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > limit) {
-        await reader.cancel().catch(() => undefined);
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks, total);
-}
 
 const FORMAT_HINTS: Record<z.infer<typeof hookSchema>["mediaType"], string> = {
   CAROUSEL: "Carousel — tease the swipe: each slide delivers one idea, so the hook must promise a numbered payoff.",
@@ -74,30 +49,28 @@ type ContentPart = { text: string } | { inlineData: { mimeType: string; data: st
  */
 async function readLinkAsPart(url: string): Promise<ContentPart> {
   try {
-    const safeUrl = assertHttpsMedia(url);
-    const response = await fetch(safeUrl, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(4_000),
+    const result = await fetchSafePublicUrl(url, {
+      maxImageBytes: MAX_LINK_IMAGE_BYTES,
+      maxTextBytes: MAX_LINK_TEXT_BYTES,
+      timeoutMs: 4_000,
       headers: { "User-Agent": "EduVerse-HookBot/1.0", Accept: "text/html,application/json,text/plain,image/*,*/*;q=0.5" }
     });
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      return { text: `LINK ${safeUrl} (unreachable: HTTP ${response.status})` };
+    if (result.tooLarge) return { text: `LINK ${result.url} (content exceeds the size limit)` };
+    if (result.status < 200 || result.status >= 300) {
+      return { text: `LINK ${result.url} (unreachable: HTTP ${result.status})` };
     }
-    const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const contentType = (result.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (!contentType.startsWith("image/") && !contentType.includes("html") && !contentType.startsWith("text/") && !contentType.includes("json")) {
-      await response.body?.cancel().catch(() => undefined);
-      return { text: `LINK ${safeUrl} (binary ${contentType} — content not readable)` };
+      return { text: `LINK ${result.url} (binary ${contentType} — content not readable)` };
     }
-    const buffer = await readLimitedBody(response, contentType.startsWith("image/") ? MAX_LINK_IMAGE_BYTES : MAX_LINK_TEXT_BYTES);
-    if (!buffer) return { text: `LINK ${safeUrl} (content exceeds the size limit)` };
+    const buffer = result.body;
     if (contentType.startsWith("image/") && buffer.length > 0) {
       return { inlineData: { mimeType: contentType, data: buffer.toString("base64") } };
     }
     if (contentType.includes("html") || contentType.startsWith("text/") || contentType.includes("json")) {
-      return { text: `LINK ${safeUrl} (${contentType}):\n${buffer.toString("utf8").replace(/\s+/g, " ").trim().slice(0, 1600)}` };
+      return { text: `LINK ${result.url} (${contentType}):\n${buffer.toString("utf8").replace(/\s+/g, " ").trim().slice(0, 1600)}` };
     }
-    return { text: `LINK ${safeUrl} (empty image)` };
+    return { text: `LINK ${result.url} (empty image)` };
   } catch {
     return { text: `LINK ${url} (could not be read)` };
   }
@@ -109,13 +82,13 @@ function normalizeHook(text: string): string {
 }
 
 export async function POST(request: Request) {
-  const parsed = hookSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ success: false, errorCode: "META_INVALID_MEDIA", message: parsed.error.issues[0]?.message ?? "Invalid hook request." }, { status: 400 });
-
   const supabase = await createClient();
   if (!supabase) return Response.json({ success: false, errorCode: "META_AUTH_ERROR", message: "Sign in required." }, { status: 401 });
   const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
   if (!user) return Response.json({ success: false, errorCode: "META_AUTH_ERROR", message: "Sign in required." }, { status: 401 });
+  if (!user.email_confirmed_at) return Response.json({ success: false, errorCode: "AUTH_EMAIL_UNVERIFIED", message: "Verify your email to use AI hooks." }, { status: 403 });
+  const accessBlock = geminiAccessBlock(user);
+  if (accessBlock) return Response.json({ success: false, errorCode: accessBlock.errorCode, message: accessBlock.message }, { status: accessBlock.status });
 
   const [minuteLimit, dailyLimit] = await Promise.all([
     checkRateLimit(`hook:${user.id}`, 10, 60_000),
@@ -127,6 +100,11 @@ export async function POST(request: Request) {
   if (!dailyLimit.allowed) {
     return Response.json({ success: false, errorCode: "META_RATE_LIMIT", message: "Daily hook limit reached (100/day). Try again tomorrow." }, { status: 429 });
   }
+
+  const body = await readJsonBody(request, 16_400_000);
+  if (!body.ok) return Response.json({ success: false, errorCode: "META_INVALID_MEDIA", message: body.reason === "too_large" ? "Hook request is too large." : "Invalid hook request." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = hookSchema.safeParse(body.value);
+  if (!parsed.success) return Response.json({ success: false, errorCode: "META_INVALID_MEDIA", message: parsed.error.issues[0]?.message ?? "Invalid hook request." }, { status: 400 });
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey.includes("your-gemini") || apiKey.length < 15) {

@@ -75,11 +75,11 @@ export const API_OPERATIONS: ApiOperation[] = [
     operationId: "getAiStatus",
     summary: "AI provider availability",
     description:
-      "Reports which AI provider and model power the chat assistant right now (provider, model, displayName). Zero-auth.",
+      "Reports the current AI provider/model and whether the signed-in user has confirmed they are 18 or older and the paid Gemini service is configured. Requires a signed-in EduVerse session.",
     tag: "System",
     scopes: [],
-    responses: { ...JSON_OK, ...RATE_LIMITED },
-    agentCallable: true
+    responses: { ...JSON_OK, "401": { description: "Not authenticated." }, ...RATE_LIMITED },
+    agentCallable: false
   },
   {
     path: "/api/reviews",
@@ -260,12 +260,18 @@ export const API_OPERATIONS: ApiOperation[] = [
         type: "object",
         properties: {
           platform: { type: "string", enum: ["instagram", "facebook", "threads"] },
-          caption: { type: "string" },
-          scheduledAt: { type: "string", description: "ISO-8601 timestamp for scheduled publishing." }
+          mediaType: { type: "string", enum: ["IMAGE", "VIDEO", "CAROUSEL", "TEXT"] },
+          caption: { type: "string", maxLength: 2200 },
+          targetAccountId: { type: "string", description: "Connected account's external Meta id." },
+          mediaUrls: { type: "array", description: "Public HTTPS media URLs; required according to mediaType.", items: { type: "string", format: "uri" } },
+          scheduledTime: { type: "string", format: "date-time", description: "Optional ISO-8601 future timestamp. When set, idempotencyKey is also required." },
+          idempotencyKey: { type: "string", format: "uuid", description: "Stable UUID to reuse if retrying the same schedule request." },
+          approvalStatus: { type: "string", enum: ["pending", "approved"] },
+          hashtags: { type: "array", items: { type: "string" } }
         },
-        required: ["platform"]
+        required: ["platform", "mediaType", "caption", "targetAccountId"]
       },
-      example: { platform: "instagram", caption: "Behind the scenes of our launch", scheduledAt: "2026-08-25T15:00:00Z" }
+      example: { platform: "instagram", mediaType: "IMAGE", caption: "Behind the scenes of our launch", targetAccountId: "17841400000000000", mediaUrls: ["https://cdn.example.com/launch.jpg"] }
     },
     responses: {
       "200": { description: "Post created or scheduled." },
@@ -276,7 +282,7 @@ export const API_OPERATIONS: ApiOperation[] = [
   },
   {
     path: "/api/meta/scheduler",
-    method: "PATCH",
+    method: "POST",
     operationId: "runSchedulerTick",
     summary: "Run the scheduled-publish worker tick",
     description:
@@ -289,6 +295,34 @@ export const API_OPERATIONS: ApiOperation[] = [
     responses: {
       "200": { description: "Tick completed." },
       "401": { description: "Missing or wrong secret." }
+    },
+    agentCallable: false
+  },
+  {
+    path: "/api/meta/scheduler",
+    method: "PATCH",
+    operationId: "manageScheduledPost",
+    summary: "Cancel or reschedule your post",
+    description: "Updates one of your own scheduled posts. Requires an authenticated EduVerse session cookie.",
+    tag: "Meta",
+    scopes: ["meta:write"],
+    requestBody: {
+      schema: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          action: { type: "string", enum: ["cancel", "reschedule"] },
+          scheduledAt: { type: "string", format: "date-time", description: "Required when action is reschedule." }
+        },
+        required: ["id", "action"]
+      },
+      example: { id: "a20be950-3c0f-41b6-ae36-c0ad91f47db0", action: "cancel" }
+    },
+    responses: {
+      "200": { description: "Post updated." },
+      "401": { description: "Not authenticated." },
+      "404": { description: "Post not found or not owned by this user." },
+      "409": { description: "Post has already started publishing or is terminal." }
     },
     agentCallable: false
   },

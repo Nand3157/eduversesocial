@@ -1,9 +1,10 @@
 import { logger } from "@/lib/logger";
+import { createHmac } from "node:crypto";
 
 /**
  * Rate limiting with a shared Upstash Redis backend when configured
  * (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN), falling back to an
- * in-memory limiter for development and single-instance deployments.
+ * in-memory limiter in development only.
  *
  * The in-memory map cannot enforce limits across serverless instances — each
  * isolate keeps its own copy and cold starts wipe it — so production
@@ -48,13 +49,16 @@ async function upstashFetch(config: { url: string; token: string }, path: string
 }
 
 // Fixed-window counter in Redis. Only the first hit in a window sets the TTL,
-// so later hits never extend it. If Redis is unreachable the limiter fails
-// open to the in-memory fallback: a cache outage must not take the app down,
-// and partial enforcement beats none.
+// so later hits never extend it. Production callers fail closed when the
+// shared limiter is unavailable; per-instance memory can be bypassed by
+// spreading requests across serverless instances.
 async function upstashRateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult | null> {
   const config = upstashConfig();
   if (!config) return null;
-  const namespacedKey = encodeURIComponent(`eduverse:rl:${key}`);
+  // Rate-limit keys can contain user IDs or client IPs. Use a keyed digest so
+  // Upstash never receives those identifiers in Redis key names or logs.
+  const digest = createHmac("sha256", config.token).update(key).digest("hex");
+  const namespacedKey = encodeURIComponent(`eduverse:rl:${digest}`);
   try {
     const incrResponse = await upstashFetch(config, `/incr/${namespacedKey}`);
     if (!incrResponse.ok) throw new Error(`INCR failed: HTTP ${incrResponse.status}`);
@@ -63,12 +67,15 @@ async function upstashRateLimit(key: string, limit: number, windowMs: number): P
     if (!Number.isFinite(count)) throw new Error("INCR returned a non-numeric count");
     if (count === 1) {
       try {
-        await upstashFetch(config, `/pexpire/${namespacedKey}/${windowMs}`);
+        const expiryResponse = await upstashFetch(config, `/pexpire/${namespacedKey}/${windowMs}`);
+        if (!expiryResponse.ok) throw new Error(`PEXPIRE failed: HTTP ${expiryResponse.status}`);
+        const expiryBody = await expiryResponse.json() as { result?: number };
+        if (Number(expiryBody.result) !== 1) throw new Error("PEXPIRE did not set the counter TTL");
       } catch {
-        // Best-effort: without a TTL the counter would stick, so reset it and
-        // let this request through rather than locking the key forever.
+        // Without a TTL this counter could stick indefinitely. Try to clear it,
+        // then reject this request; production must never fail open here.
         await upstashFetch(config, `/del/${namespacedKey}`).catch(() => undefined);
-        return { allowed: true, remaining: limit - 1, resetAt: Date.now() + windowMs };
+        return { allowed: false, remaining: 0, resetAt: Date.now() + windowMs };
       }
     }
     return { allowed: count <= limit, remaining: Math.max(0, limit - count), resetAt: Date.now() + windowMs };
@@ -86,14 +93,15 @@ export async function checkRateLimit(key: string, limit = 10, windowMs = 60_000)
   // Fail closed so quota burn is safe; dev/test falls back to memory so tests still pass.
   if (config) {
     if (process.env.NODE_ENV === "production") {
-      logger.error("rate_limit_degraded_fail_closed", { key });
+      logger.error("rate_limit_degraded_fail_closed", { limitType: key.split(":", 1)[0] });
       return { allowed: false, remaining: 0, resetAt: Date.now() + windowMs };
     }
-    logger.warn("rate_limit_redis_unavailable_falling_back_to_memory", { key });
+    logger.warn("rate_limit_redis_unavailable_falling_back_to_memory", { limitType: key.split(":", 1)[0] });
     return memoryRateLimit(key, limit, windowMs);
   }
   if (process.env.NODE_ENV === "production") {
-    logger.warn("rate_limit_no_upstash_falling_back_to_memory", { key });
+    logger.error("rate_limit_no_upstash_configured", { limitType: key.split(":", 1)[0] });
+    return { allowed: false, remaining: 0, resetAt: Date.now() + windowMs };
   }
   return memoryRateLimit(key, limit, windowMs);
 }

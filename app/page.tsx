@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import Script from "next/script";
-import { Mail, Phone } from "lucide-react";
+import { Mail } from "lucide-react";
 import { LandingPage } from "@/components/landing-page";
 import { SITE } from "@/lib/agentic/site";
 import { faqPageJsonLd } from "@/lib/agentic/faq";
@@ -24,24 +24,14 @@ const jsonLd = {
       url: SITE_URL,
       logo: `${SITE_URL}/icon-512.png`,
       email: SITE.email,
-      telephone: SITE.phone,
       contactPoint: [
         {
           "@type": "ContactPoint",
           contactType: SITE.contactPointType,
           email: SITE.email,
-          telephone: SITE.phone,
           availableLanguage: ["English"]
         }
-      ],
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: SITE.address.streetAddress,
-        addressLocality: SITE.address.addressLocality,
-        addressRegion: SITE.address.addressRegion,
-        postalCode: SITE.address.postalCode,
-        addressCountry: SITE.address.addressCountry
-      }
+      ]
     },
     {
       "@type": "WebSite",
@@ -83,7 +73,6 @@ const exploreLinks = [
   { label: "Contact", href: "/contact" },
   { label: "Features", href: "/#features" },
   { label: "Feedback", href: "/#feedback" },
-  { label: "Pricing", href: "/#pricing" },
   { label: "FAQ", href: "/#faq" },
   { label: "Sign in", href: "/login" },
   { label: "Create account", href: "/signup" }
@@ -107,10 +96,6 @@ function Footer() {
           <div className="mt-6 space-y-2.5 text-sm">
             <a className="inline-flex min-h-11 items-center gap-2 text-white/60 hover:text-white" href="mailto:hello@eduverse.app">
               <Mail className="h-4 w-4 text-[var(--accent)]" /> hello@eduverse.app
-            </a>
-            <br />
-            <a className="inline-flex min-h-11 items-center gap-2 text-white/60 hover:text-white" href="tel:+15550123456">
-              <Phone className="h-4 w-4 text-[var(--accent)]" /> +1 (555) 012-3456
             </a>
           </div>
         </div>
@@ -191,7 +176,7 @@ export default function Home() {
           <h1>EduVerse — social intelligence that remembers your audience</h1>
           <p>EduVerse connects Instagram, Facebook, and Threads engagement to a practical audience memory. It helps educators, coaches, and small teams see which posts earned attention, understand when that happened, and choose what to try next. The product uses official Meta consent, keeps connected account tokens encrypted, and shows when data is simulated or unavailable.</p>
           <h2>How it works</h2>
-          <p>Connect a Meta account, review the signals that came back, and act with context. The read-only demo is available without an account and uses sample numbers. Live analytics, publishing, scheduling, and the Gemini assistant are available after sign-in and account connection.</p>
+          <p>Connect a Meta account, review the signals that came back, and act with context. The read-only demo is available without an account and uses sample numbers. Live analytics, publishing, and scheduling require sign-in and account connection. Gemini AI features are for adults 18+ and require an active paid Gemini API service.</p>
           <h2>Developer resources</h2>
           <p>Agents can start with the <Link href="/developers">EduVerse developer guide</Link>, <Link href="/openapi.json">OpenAPI specification</Link>, <Link href="/llms.txt">agent guide</Link>, or public <Link href="/api/v1/health">health endpoint</Link>. Read the <Link href="/privacy">privacy page</Link> or <Link href="/contact">contact us</Link> when you need a human answer.</p>
         </main>

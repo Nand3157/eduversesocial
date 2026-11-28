@@ -324,7 +324,7 @@ export function LandingPage() {
           </div>
         </div></section>
 
-        <section id="pricing" className="landing-wrap landing-demo-section"><div className="landing-demo-strip"><div><p className="landing-section-label">WANT TO LOOK AROUND FIRST?</p><h2>See the workflow before you connect.</h2><p>Read-only demo. Simulated numbers clearly labeled. No login needed.</p></div><Button asChild variant="secondary" className="rounded-full border-[var(--landing-line)] bg-transparent text-[var(--landing-ink)] hover:bg-[var(--landing-paper)]"><Link href="/demo"><Eye className="h-4 w-4" /> Open the demo</Link></Button></div></section>
+        <section className="landing-wrap landing-demo-section"><div className="landing-demo-strip"><div><p className="landing-section-label">WANT TO LOOK AROUND FIRST?</p><h2>See the workflow before you connect.</h2><p>Read-only demo. Simulated numbers clearly labeled. No login needed.</p></div><Button asChild variant="secondary" className="rounded-full border-[var(--landing-line)] bg-transparent text-[var(--landing-ink)] hover:bg-[var(--landing-paper)]"><Link href="/demo"><Eye className="h-4 w-4" /> Open the demo</Link></Button></div></section>
 
         <section id="faq" className="landing-section landing-section-quiet" aria-labelledby="faq-heading">
           {/* Mobile accordion beautiful */}

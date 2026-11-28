@@ -22,12 +22,12 @@ export const FAQS: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "What are the cancellation and refund terms?",
     answer:
-      "Because EduVerse is free during early access, there is nothing to cancel and nothing to refund. No card is stored and nothing renews. You can disconnect your Meta accounts from Dashboard > Settings, revoke access inside Meta's own Business settings, or delete the workspace from Settings > Delete account, which clears local data immediately and requests server-side erasure."
+      "Because EduVerse is free during early access, there is nothing to cancel and nothing to refund. No card is stored and nothing renews. You can disconnect an account from Dashboard > Settings, revoke EduVerse's authorization in Meta's Business settings, or request account deletion from Settings. If server deletion is unavailable, contact privacy@eduverse.app for help."
   },
   {
     question: "What kind of customer support is offered?",
     answer:
-      `Support is by email at ${SITE.email} — every message gets a personal reply. The phone number ${SITE.phone} is available for privacy, deletion, or escalation requests. Inside the product, an AI assistant is available around the clock in Dashboard > Chat, grounded in your own analytics. Privacy-specific instructions (data access, backup erasure) live on the Privacy & Data Security page.`
+      `Contact ${SITE.email} for product help or privacy@eduverse.app for privacy and deletion requests. Do not email passwords or access tokens. The Privacy & Data Security page explains the available data export and deletion options.`
   },
   {
     question: "How does EduVerse work?",
@@ -47,7 +47,7 @@ export const FAQS: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Is my Meta data safe with EduVerse?",
     answer:
-      "Yes. Access uses Meta's official Graph OAuth with least-privilege scopes (pages_show_list and related). Tokens are AES-256-GCM encrypted and isolated per workspace by row-level security. They are never displayed in full, and you can revoke them in one click from EduVerse Settings or inside Meta Business settings. Full details are on the Privacy & Data Security page."
+      "Access uses Meta's official consent flow with the permissions needed for the selected integration. Stored tokens are AES-256-GCM encrypted and isolated per workspace by row-level security. Disconnecting removes the stored token from EduVerse; revoke the authorization grant in Meta Business settings as well. Full details are on the Privacy & Data Security page."
   }
 ];
 

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient, hasServiceConfig } from "@/lib/supabase/service";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,9 @@ export const runtime = "nodejs";
 // (comma/semicolon/space separated — never hardcode in the repo).
 // Example: REVIEW_ADMIN_EMAILS="a@example.com, b@example.com"
 function getAdminEmails(): string[] {
-  const raw = (process.env.ADMIN_EMAIL ?? process.env.REVIEW_ADMIN_EMAIL ?? process.env.ADMIN_EMAILS ?? process.env.REVIEW_ADMIN_EMAILS ?? "").trim();
+  const raw = [process.env.ADMIN_EMAIL, process.env.REVIEW_ADMIN_EMAIL, process.env.ADMIN_EMAILS, process.env.REVIEW_ADMIN_EMAILS]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join(",");
   return raw
     .split(/[,;\s]+/)
     .map((s) => s.toLowerCase().trim())
@@ -51,6 +54,9 @@ async function requireAuth() {
   if (allowed.length === 0) {
     return { error: NextResponse.json({ error: "Review moderation is not configured. Set REVIEW_ADMIN_EMAIL / ADMIN_EMAIL (comma-separated)." }, { status: 503 }), user: null as null };
   }
+  if (!user.email_confirmed_at) {
+    return { error: NextResponse.json({ error: "Verify the admin account email before moderating reviews." }, { status: 403 }), user: null as null };
+  }
   const email = (user.email ?? "").toLowerCase().trim();
   if (!allowed.includes(email)) {
     return {
@@ -83,7 +89,7 @@ export async function GET(request: Request) {
   if (service instanceof NextResponse) return service;
 
   const allowed: Record<string, string | null> = { pending: "pending", approved: "approved", rejected: "rejected", all: null };
-  if (!(status in allowed)) return NextResponse.json({ error: "Invalid status. Use pending, approved, rejected, or all." }, { status: 400 });
+  if (!Object.hasOwn(allowed, status)) return NextResponse.json({ error: "Invalid status. Use pending, approved, rejected, or all." }, { status: 400 });
 
   let query = service
     .from("reviews")
@@ -100,14 +106,22 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Could not load reviews." }, { status: 500 });
   }
 
-  const counts = await service.from("reviews").select("status").then(({ data: rows }) => {
-    const c: Record<string, number> = { pending: 0, approved: 0, rejected: 0, total: 0 };
-    for (const row of (rows ?? []) as Array<{ status: string }>) {
-      c.total += 1;
-      if (row.status in c) c[row.status] += 1;
-    }
-    return c;
-  });
+  const [pending, approved, rejected, total] = await Promise.all([
+    service.from("reviews").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    service.from("reviews").select("id", { count: "exact", head: true }).eq("status", "approved"),
+    service.from("reviews").select("id", { count: "exact", head: true }).eq("status", "rejected"),
+    service.from("reviews").select("id", { count: "exact", head: true })
+  ]);
+  if (pending.error || approved.error || rejected.error || total.error) {
+    logger.error("admin_reviews_count_failed", { reason: pending.error?.message ?? approved.error?.message ?? rejected.error?.message ?? total.error?.message ?? "unknown" });
+    return NextResponse.json({ error: "Could not load review counts." }, { status: 503 });
+  }
+  const counts = {
+    pending: pending.count ?? 0,
+    approved: approved.count ?? 0,
+    rejected: rejected.count ?? 0,
+    total: total.count ?? 0
+  };
 
   return NextResponse.json({ reviews: data ?? [], counts, status: filter ?? "all" }, { headers: { "Cache-Control": "no-store" } });
 }
@@ -126,7 +140,9 @@ export async function PATCH(request: Request) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
-  const parsed = patchSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request, 4_096);
+  if (!body.ok) return NextResponse.json({ error: body.reason === "too_large" ? "Request is too large." : "Invalid request. Provide id and action (approve | reject | pending | delete)." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = patchSchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ error: "Invalid request. Provide id and action (approve | reject | pending | delete)." }, { status: 400 });
 
   if (!(await checkRateLimit(`admin-reviews:patch:${auth.user!.id}`, 30, 60_000)).allowed) {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { matchesRecurringSlot } from "@/lib/recurring-slots";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 const platforms = ["instagram", "facebook", "threads"] as const;
 const slotSchema = z.object({
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ message: "A valid calendar date range is required." }, { status: 400 });
   }
   const [posts, slots] = await Promise.all([
-    context.supabase.from("scheduled_posts").select("id,platform,content,media,scheduled_at,published_at,external_post_id,status,approval_status,account_id,social_accounts!inner(display_name,username,handle)")
+    context.supabase.from("scheduled_posts").select("id,platform,content,media,media_type,scheduled_at,published_at,external_post_id,status,approval_status,account_id,social_accounts!inner(display_name,username,handle)")
       .eq("workspace_id", context.workspaceId).eq("user_id", context.user.id).gte("scheduled_at", start).lt("scheduled_at", end).order("scheduled_at"),
     context.supabase.from("recurring_content_slots").select("id,account_id,platform,label,weekday,local_time,timezone,content_type,approval_required,enabled")
       .eq("workspace_id", context.workspaceId).eq("user_id", context.user.id).eq("enabled", true)
@@ -51,7 +52,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const context = await getContext();
   if ("error" in context) return context.error;
-  const parsed = slotSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request, 16_384);
+  if (!body.ok) return NextResponse.json({ message: body.reason === "too_large" ? "Recurring slot request is too large." : "Invalid recurring slot." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = slotSchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ message: "Invalid recurring slot." }, { status: 400 });
   try { new Intl.DateTimeFormat("en", { timeZone: parsed.data.timezone }); }
   catch { return NextResponse.json({ message: "Choose a valid timezone." }, { status: 400 }); }
@@ -70,8 +73,10 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const context = await getContext();
   if ("error" in context) return context.error;
+  const body = await readJsonBody(request, 4_096);
+  if (!body.ok) return NextResponse.json({ message: body.reason === "too_large" ? "Calendar update is too large." : "Invalid calendar update." }, { status: body.reason === "too_large" ? 413 : 400 });
   const parsed = z.object({ id: z.string().uuid(), scheduledAt: z.string().datetime().optional(), approvalStatus: z.enum(["pending", "approved", "rejected"]).optional() })
-    .refine((value) => value.scheduledAt || value.approvalStatus).safeParse(await request.json().catch(() => null));
+    .refine((value) => value.scheduledAt || value.approvalStatus).safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ message: "Invalid calendar update." }, { status: 400 });
   if (parsed.data.scheduledAt && Date.parse(parsed.data.scheduledAt) <= Date.now()) return NextResponse.json({ message: "Scheduled time must be in the future." }, { status: 400 });
   const update: Record<string, string> = {};
@@ -95,7 +100,9 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const context = await getContext();
   if ("error" in context) return context.error;
-  const parsed = z.object({ id: z.string().uuid() }).safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request, 4_096);
+  if (!body.ok) return NextResponse.json({ message: body.reason === "too_large" ? "Request is too large." : "Invalid recurring slot." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = z.object({ id: z.string().uuid() }).safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ message: "Invalid recurring slot." }, { status: 400 });
   const { data, error } = await context.supabase.from("recurring_content_slots").update({ enabled: false })
     .eq("id", parsed.data.id).eq("workspace_id", context.workspaceId).eq("user_id", context.user.id).select("id").maybeSingle();

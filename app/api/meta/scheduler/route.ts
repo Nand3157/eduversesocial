@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient, hasServiceConfig } from "@/lib/supabase/service";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
+import { readJsonBody } from "@/lib/http/read-json-body";
+import { getClientIp } from "@/lib/http/client-ip";
 
 /**
  * Scheduler worker endpoint. Guarded by SCHEDULER_SECRET and executed with a
@@ -27,7 +29,7 @@ export async function POST(request: Request) {
   const expected = Buffer.from(`Bearer ${secret}`);
   const received = Buffer.from(request.headers.get("authorization") ?? "");
   if (expected.length !== received.length || !timingSafeEqual(expected, received)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = getClientIp(request.headers);
   if (!(await checkRateLimit(`scheduler:${ip}`, 10, 60_000)).allowed) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const supabase = createServiceClient();
   if (!supabase || !hasServiceConfig()) return NextResponse.json({ error: "Scheduler database access is not configured. Set SUPABASE_SERVICE_ROLE_KEY." }, { status: 503 });
@@ -46,15 +48,17 @@ export async function POST(request: Request) {
 const patchSchema = z.object({
   id: z.string().uuid(),
   action: z.enum(["cancel", "reschedule"]),
-  scheduledAt: z.string().optional()
-});
+  scheduledAt: z.string().datetime().optional()
+}).refine((value) => value.action === "cancel" || Boolean(value.scheduledAt));
 
 /**
  * Authenticated user management of their own scheduled posts:
  * cancel an SCHEDULED/DRAFT post, or move it to a new future time.
  */
 export async function PATCH(request: Request) {
-  const parsed = patchSchema.safeParse(await request.json().catch(() => ({})));
+  const body = await readJsonBody(request, 4_096);
+  if (!body.ok) return NextResponse.json({ success: false, errorCode: "META_INVALID_MEDIA", message: body.reason === "too_large" ? "Request is too large." : "Invalid request." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = patchSchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ success: false, errorCode: "META_INVALID_MEDIA", message: "Invalid request." }, { status: 400 });
 
   const supabase = await createClient();
@@ -67,19 +71,20 @@ export async function PATCH(request: Request) {
 
   const { data: post } = await supabase
     .from("scheduled_posts")
-    .select("id,status,scheduled_at,workspace_id")
+    .select("id,status")
     .eq("id", parsed.data.id)
+    .eq("user_id", user.id)
     .maybeSingle();
   if (!post) return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: "Scheduled post not found." }, { status: 404 });
-  const { data: member } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", user.id).eq("workspace_id", post.workspace_id).maybeSingle();
-  if (!member) return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: "You do not have access to this post." }, { status: 403 });
-  if (post.status === "PUBLISHED" || post.status === "PUBLISHING" || post.status === "FAILED") {
+  if (post.status !== "SCHEDULED" && post.status !== "DRAFT") {
     return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: `A ${post.status.toLowerCase()} post cannot be changed.` }, { status: 409 });
   }
 
   if (parsed.data.action === "cancel") {
-    const { error } = await supabase.from("scheduled_posts").update({ status: "CANCELLED", updated_at: new Date().toISOString() }).eq("id", parsed.data.id);
+    const { data, error } = await supabase.from("scheduled_posts").update({ status: "CANCELLED", updated_at: new Date().toISOString() })
+      .eq("id", parsed.data.id).eq("user_id", user.id).in("status", ["SCHEDULED", "DRAFT"]).select("id").maybeSingle();
     if (error) return NextResponse.json({ success: false, errorCode: "META_API_ERROR", message: "Could not cancel the post." }, { status: 500 });
+    if (!data) return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: "The post changed before it could be cancelled. Refresh and try again." }, { status: 409 });
     return NextResponse.json({ success: true, id: parsed.data.id, status: "CANCELLED" });
   }
 
@@ -87,7 +92,9 @@ export async function PATCH(request: Request) {
   const scheduled = new Date(parsed.data.scheduledAt);
   if (Number.isNaN(scheduled.getTime())) return NextResponse.json({ success: false, errorCode: "META_INVALID_MEDIA", message: "Scheduled time is not a valid date." }, { status: 400 });
   if (scheduled.getTime() <= Date.now()) return NextResponse.json({ success: false, errorCode: "META_INVALID_MEDIA", message: "Scheduled time must be in the future." }, { status: 400 });
-  const { error } = await supabase.from("scheduled_posts").update({ status: "SCHEDULED", scheduled_at: scheduled.toISOString(), updated_at: new Date().toISOString() }).eq("id", parsed.data.id);
+  const { data, error } = await supabase.from("scheduled_posts").update({ status: "SCHEDULED", scheduled_at: scheduled.toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", parsed.data.id).eq("user_id", user.id).in("status", ["SCHEDULED", "DRAFT"]).select("id").maybeSingle();
   if (error) return NextResponse.json({ success: false, errorCode: "META_API_ERROR", message: "Could not reschedule the post." }, { status: 500 });
+  if (!data) return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: "The post changed before it could be rescheduled. Refresh and try again." }, { status: 409 });
   return NextResponse.json({ success: true, id: parsed.data.id, status: "SCHEDULED", scheduledAt: scheduled.toISOString() });
 }

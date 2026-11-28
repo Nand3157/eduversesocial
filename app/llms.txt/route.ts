@@ -40,7 +40,6 @@ Do **not** use EduVerse for: cross-posting to non-Meta networks (YouTube/TikTok/
 ## Zero-auth endpoints (no signup needed)
 
 - [Health probe](/api/v1/health): returns status, timestamp, and rate-limit headers.
-- [AI provider status](/api/ai/status): which model currently powers chat.
 - [Approved reviews](/api/v1/reviews): public read.
 
 ## Onboarding
@@ -52,7 +51,7 @@ Do **not** use EduVerse for: cross-posting to non-Meta networks (YouTube/TikTok/
 
 ## Pricing
 
-EduVerse is **free during early access**. Sign up at ${baseUrl}/signup with no credit card — every current feature is included at $0. A paid Pro tier with higher limits is planned, but nothing is billed today and no payment method is ever requested.
+EduVerse is **free during early access**. Sign up at ${baseUrl}/signup with no credit card — every current feature is included at $0. A paid Pro tier with higher limits is planned, but nothing is billed today and no payment method is ever requested. AI features require adult confirmation and are enabled only when the administrator confirms an active paid Gemini API service.
 
 ## Cancellation and refunds
 
@@ -60,14 +59,14 @@ Because the product is free during early access there is nothing to cancel and n
 
 - Disconnect Meta accounts anytime from Dashboard > Settings.
 - Revoke authorization directly inside Meta Business settings.
-- Permanently delete the workspace via Settings > Delete account (clears local data immediately, requests server-side erasure).
+- Request account deletion from Settings. If server deletion is unavailable, contact privacy@eduverse.app.
 - Privacy/deletion requests: email ${SITE.email}.
 
 If a paid plan launches later, its terms will be published before any purchase is possible.
 
 ## Support
 
-Email ${SITE.email} — every message gets a personal reply. Phone ${SITE.phone} for privacy, deletion, or escalation requests. An in-product AI assistant (Dashboard > Chat) is available around the clock, grounded in the account's own analytics. Data-access and backup-erasure instructions live on the Privacy & Data Security page at ${baseUrl}/privacy.
+Email ${SITE.email} for product help or privacy@eduverse.app for privacy and deletion requests. Do not send passwords or access tokens by email. Download workspace data from Dashboard > Settings. The Privacy & Data Security page explains the export and deletion options: ${baseUrl}/privacy.
 
 ## Frequently asked questions
 
@@ -87,7 +86,7 @@ Install the official CLI with npm: \`npm install -g @eduverse/cli\`, then run \`
 
 ## Contact
 
-${SITE.email} · ${SITE.phone} · ${SITE.address.addressLocality}, ${SITE.address.addressRegion}
+${SITE.email} · privacy@eduverse.app · partners@eduverse.app
 `;
 
   return new Response(body, {

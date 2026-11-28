@@ -4,9 +4,11 @@ import { getWorkspaceContext, EDUVERSE_SYSTEM_PROMPT, isSelfHarmMessage, SELF_HA
 import { fetchMetaAnalytics } from "@/lib/meta-analytics";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { geminiAccessBlock } from "@/lib/ai/eligibility";
 import { createServiceClient } from "@/lib/supabase/service";
 import { logger } from "@/lib/logger";
 import { DEFAULT_GEMINI_MODEL, getGeminiDisplayName, getGeminiModel } from "@/lib/ai/model";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 export const runtime = "nodejs";
 
@@ -18,49 +20,11 @@ const messageSchema = z.object({
   // spend or DB storage.
   image: z.string().startsWith("data:").max(4_000_000).optional()
 });
-const compactWindowSchema = z.object({
-  label: z.string().max(80),
-  score: z.number().min(0).max(100).optional(),
-  avgEngagement: z.number().nonnegative().optional(),
-  postCount: z.number().int().nonnegative().optional()
-});
-const workspaceSnapshotSchema = z.object({
-  accounts: z.array(z.object({
-    name: z.string().max(120),
-    platform: z.string().max(40),
-    handle: z.string().max(120).optional(),
-    followers: z.number().nonnegative().optional()
-  })).max(10),
-  metrics: z.array(z.object({
-    label: z.string().max(80),
-    value: z.number().nullable(),
-    suffix: z.string().max(16)
-  })).max(8),
-  recentPosts: z.array(z.object({
-    platform: z.string().max(40),
-    accountLabel: z.string().max(120).optional(),
-    date: z.string().max(40),
-    post: z.string().max(300),
-    likes: z.string().max(20),
-    comments: z.string().max(20),
-    shares: z.string().max(20),
-    reach: z.string().max(20),
-    mediaType: z.string().max(40).optional()
-  })).max(5),
-  memory: z.array(z.string().max(200)).max(4),
-  bestTimes: z.object({
-    timezone: z.string().max(80),
-    sampleSize: z.number().int().nonnegative(),
-    confidence: z.enum(["low", "medium", "high"]),
-    windows: z.array(compactWindowSchema).max(3),
-    byAccount: z.array(z.object({
-      accountLabel: z.string().max(120),
-      platform: z.string().max(40),
-      window: compactWindowSchema
-    })).max(4)
-  }).nullable().optional()
-});
-const requestSchema = z.object({ conversationId: z.string().uuid().optional(), messages: z.array(messageSchema).min(1).max(12), workspaceSnapshot: workspaceSnapshotSchema.optional() }).superRefine(({ messages }, ctx) => {
+const requestSchema = z.object({
+  conversationId: z.string().uuid().optional(),
+  selectedAccountId: z.string().trim().min(1).max(200).optional(),
+  messages: z.array(messageSchema).min(1).max(12)
+}).superRefine(({ messages }, ctx) => {
   if (messages.at(-1)?.role !== "user") {
     ctx.addIssue({ code: "custom", message: "The latest chat message must be from the user." });
   }
@@ -69,7 +33,6 @@ const requestSchema = z.object({ conversationId: z.string().uuid().optional(), m
   }
 });
 type ChatMessage = z.infer<typeof messageSchema>;
-type WorkspaceSnapshot = z.infer<typeof workspaceSnapshotSchema>;
 const MESSAGE_PAGE_SIZE = 20;
 const GEMINI_MODEL = getGeminiModel();
 const FAST_GEMINI_MODEL = getGeminiModel(process.env.GEMINI_FAST_MODEL || DEFAULT_GEMINI_MODEL);
@@ -95,101 +58,44 @@ function latestUserMessage(messages: ChatMessage[]) {
 const RECENT_POST_LOOKUP = /\b(?:latest|recent|newest|last)\s+(?:(?:published|meta|facebook|instagram|threads)\s+){0,2}posts?\b|\bposts?\s+(?:i|we)\s+(?:posted|published)\s+(?:most\s+)?recently\b|\bwhat did (?:i|we)\s+(?:post|publish)\s+(?:last|recently)\b/i;
 const ACCOUNT_NAME_LOOKUP = /\b(?:account|profile)\b.{0,24}\b(?:name|handle|username|called)\b|\b(?:name|handle|username|called)\b.{0,24}\b(?:account|profile)\b|\b(?:my|the)\s+(?:instagram|insta|ig|facebook|fb|threads)\s+(?:(?:account|profile)\s+)?(?:name|handle|username)\b/i;
 
-function formatCount(value: string) {
-  const number = Number(value.replace(/,/g, ""));
-  return Number.isFinite(number) ? new Intl.NumberFormat("en").format(number) : value;
-}
-
-function getSnapshotAnswer(question: string, snapshot?: WorkspaceSnapshot) {
-  if (!snapshot || /\b(why|analy[sz]e|analysis|compare|comparison|strategy|recommend|forecast|trend|explain|evaluate|perform(?:ed|ance)? well|underperform)\b/i.test(question)) return null;
-
-  if (ACCOUNT_NAME_LOOKUP.test(question)) {
-    const requestedPlatform = /\b(?:instagram|insta|ig)\b/i.test(question)
-      ? "instagram"
-      : /\b(?:facebook|fb)\b/i.test(question)
-        ? "facebook"
-        : /\bthreads\b/i.test(question)
-          ? "threads"
-          : null;
-    const accounts = snapshot.accounts.filter((account) => !requestedPlatform || account.platform.toLowerCase() === requestedPlatform);
-    if (!accounts.length) {
-      return requestedPlatform
-        ? `I don't see a connected ${requestedPlatform === "instagram" ? "Instagram" : requestedPlatform === "facebook" ? "Facebook" : "Threads"} account in the current live snapshot.`
-        : "I don't see any connected accounts in the current live snapshot.";
-    }
-    return accounts.map((account) => {
-      const platform = account.platform.charAt(0).toUpperCase() + account.platform.slice(1);
-      const handle = account.handle?.trim();
-      return `${platform}: ${account.name}${handle && handle.toLowerCase() !== account.name.toLowerCase() ? ` (${handle})` : ""}`;
-    }).join("\n");
-  }
-
-  if (RECENT_POST_LOOKUP.test(question) || /\bwhat(?:'s| is) my latest post\b/i.test(question)) {
-    const post = snapshot.recentPosts[0];
-    if (!post) return null;
-    const details = [`${formatCount(post.likes)} likes`, `${formatCount(post.comments)} comments`, `${formatCount(post.shares)} shares`];
-    if (post.reach && post.reach !== "0") details.push(`${formatCount(post.reach)} views/reach`);
-    return `Your latest ${post.platform} post${post.accountLabel ? ` on ${post.accountLabel}` : ""} is from ${post.date}: “${post.post || "(no caption available)"}”. It has ${details.join(", ")}.`;
-  }
-
-  if (/\b(best|peak|optimal)\b.*\b(time|times|window|when)\b|\bwhen\b.*\b(post|posting)\b/i.test(question)) {
-    const bestTimes = snapshot.bestTimes;
-    if (!bestTimes) return null;
-    if (!bestTimes.windows.length) return `There isn’t enough timed post history to estimate a best posting window yet (${bestTimes.sampleSize} timed posts; at least 5 are needed).`;
-    return `Your strongest observed posting window is ${bestTimes.windows.map((window) => window.label).join(", ")} (${bestTimes.timezone}). This is based on ${bestTimes.sampleSize} timed posts, with ${bestTimes.confidence} confidence.`;
-  }
-
-  const metric = snapshot.metrics.find(({ label }) => {
-    const normalized = label.toLowerCase();
-    if (/\b(follower|audience size)\b/.test(question)) return /follower/i.test(normalized);
-    if (/\b(engagement rate|rate of engagement)\b/.test(question)) return /engagement rate/i.test(normalized);
-    if (/\b(engagement|interactions)\b/.test(question)) return /engagement\b/i.test(normalized) && !/rate/i.test(normalized);
-    if (/\b(views?|reach|impressions?)\b/.test(question)) return /views?|reach|impressions?/i.test(normalized);
-    return false;
-  });
-  if (!metric || !/\b(what|how many|how much|show|give|total|current|my)\b/i.test(question)) return null;
-  if (metric.value === null) return `${metric.label} isn’t available in the current Meta snapshot.`;
-  return `${metric.label}: ${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(metric.value)}${metric.suffix}.`;
-}
-
 async function getConnectedAccountAnswer(
   supabase: NonNullable<Awaited<ReturnType<typeof createClient>>>,
   userId: string,
   question: string,
-  snapshot?: WorkspaceSnapshot
+  selectedAccountId?: string
 ) {
   const workspaceId = await getWorkspaceId(supabase, userId);
-  if (workspaceId) {
-    const { data, error } = await supabase
-      .from("social_accounts")
-      .select("display_name,username,handle,platform")
-      .eq("workspace_id", workspaceId)
-      .neq("status", "disconnected");
-    if (!error && data) {
-      const requestedPlatform = /\b(?:instagram|insta|ig)\b/i.test(question)
-        ? "instagram"
-        : /\b(?:facebook|fb)\b/i.test(question)
-          ? "facebook"
-          : /\bthreads\b/i.test(question)
-            ? "threads"
-            : null;
-      const accounts = data.filter((account) => !requestedPlatform || account.platform.toLowerCase() === requestedPlatform);
-      if (accounts.length) {
-        return accounts.map((account) => {
-          const name = account.display_name || account.username || account.handle || "Unnamed account";
-          const handle = account.username ? `@${account.username}` : account.handle;
-          const platform = account.platform.charAt(0).toUpperCase() + account.platform.slice(1);
-          return `${platform}: ${name}${handle && handle.toLowerCase() !== name.toLowerCase() ? ` (${handle})` : ""}`;
-        }).join("\n");
-      }
-      const snapshotAnswer = getSnapshotAnswer(question, snapshot);
-      if (snapshotAnswer) return snapshotAnswer;
-      return requestedPlatform
-        ? `There isn't a connected ${requestedPlatform === "instagram" ? "Instagram" : requestedPlatform === "facebook" ? "Facebook" : "Threads"} account in this workspace yet.`
-        : "There aren't any connected social accounts in this workspace yet.";
-    }
+  if (!workspaceId) return null;
+  const { data, error } = await supabase
+    .from("social_accounts")
+    .select("id,external_id,display_name,username,handle,platform")
+    .eq("workspace_id", workspaceId)
+    .neq("status", "disconnected");
+  if (error || !data) return null;
+
+  const scoped = selectedAccountId
+    ? data.filter((account) => account.id === selectedAccountId || account.external_id === selectedAccountId)
+    : data;
+  const requestedPlatform = /\b(?:instagram|insta|ig)\b/i.test(question)
+    ? "instagram"
+    : /\b(?:facebook|fb)\b/i.test(question)
+      ? "facebook"
+      : /\bthreads\b/i.test(question)
+        ? "threads"
+        : null;
+  const accounts = scoped.filter((account) => !requestedPlatform || account.platform.toLowerCase() === requestedPlatform);
+  if (accounts.length) {
+    return accounts.map((account) => {
+      const name = account.display_name || account.username || account.handle || "Unnamed account";
+      const handle = account.username ? `@${account.username}` : account.handle;
+      const platform = account.platform.charAt(0).toUpperCase() + account.platform.slice(1);
+      return `${platform}: ${name}${handle && handle.toLowerCase() !== name.toLowerCase() ? ` (${handle})` : ""}`;
+    }).join("\n");
   }
-  return getSnapshotAnswer(question, snapshot);
+  if (selectedAccountId && scoped.length === 0) return "That account isn't connected to this workspace.";
+  return requestedPlatform
+    ? `There isn't a connected ${requestedPlatform === "instagram" ? "Instagram" : requestedPlatform === "facebook" ? "Facebook" : "Threads"} account in this workspace yet.`
+    : "There aren't any connected social accounts in this workspace yet.";
 }
 
 async function* singleChunk(text: string) {
@@ -276,19 +182,20 @@ function needsMetaContext(messages: ChatMessage[]) {
   return Boolean(latest && (RECENT_POST_LOOKUP.test(latest.content) || ACCOUNT_NAME_LOOKUP.test(latest.content) || /\b(analytics?|insights?|audience|followers?|reach|impressions?|engagement|best[ -]?times?|posting window|instagram|insta|ig account|facebook|threads|meta account|connected account|perform\w*|underperform\w*|worst|strongest|weakest|top[ -]?perform\w*|best[ -]?perform\w*|metrics|growth|reels?|carousel)\b/i.test(latest.content)));
 }
 
-async function getLiveWorkspaceContext(userId?: string, allowLiveFetch = false) {
+async function getLiveWorkspaceContext(userId?: string, allowLiveFetch = false, selectedAccountId?: string) {
+  const contextKey = userId ? `${userId}:${selectedAccountId || "all"}` : undefined;
   if (userId) {
-    const cached = workspaceContextCache.get(userId);
+    const cached = workspaceContextCache.get(contextKey!);
     if (cached && Date.now() - cached.at < WORKSPACE_CONTEXT_TTL_MS) return cached.value;
-    const pending = workspaceContextPending.get(`${userId}:${allowLiveFetch ? "live" : "cached"}`);
+    const pending = workspaceContextPending.get(`${contextKey}:${allowLiveFetch ? "live" : "cached"}`);
     if (pending) return pending;
   }
   const controller = new AbortController();
   const build = async () => {
     try {
-      let analytics = await fetchMetaAnalytics(undefined, false, userId, controller.signal, true);
+      let analytics = await fetchMetaAnalytics(undefined, false, userId, controller.signal, true, selectedAccountId);
       if (!analytics.live && allowLiveFetch) {
-        analytics = await fetchMetaAnalytics(undefined, false, userId, controller.signal);
+        analytics = await fetchMetaAnalytics(undefined, false, userId, controller.signal, false, selectedAccountId);
       }
       if (!analytics.live) return allowLiveFetch ? UNAVAILABLE_WORKSPACE_CONTEXT : SKIPPED_WORKSPACE_CONTEXT;
       return `LIVE META ANALYTICS SNAPSHOT:\n${JSON.stringify({
@@ -331,7 +238,7 @@ async function getLiveWorkspaceContext(userId?: string, allowLiveFetch = false) 
       }, WORKSPACE_CONTEXT_TIMEOUT_MS);
     })
   ]);
-  const pendingKey = userId ? `${userId}:${allowLiveFetch ? "live" : "cached"}` : undefined;
+  const pendingKey = contextKey ? `${contextKey}:${allowLiveFetch ? "live" : "cached"}` : undefined;
   if (pendingKey) workspaceContextPending.set(pendingKey, pending);
   let value: string;
   try {
@@ -346,7 +253,7 @@ async function getLiveWorkspaceContext(userId?: string, allowLiveFetch = false) 
         if (Date.now() - entry.at >= WORKSPACE_CONTEXT_TTL_MS) workspaceContextCache.delete(key);
       }
     }
-    workspaceContextCache.set(userId, { at: Date.now(), value });
+    workspaceContextCache.set(contextKey!, { at: Date.now(), value });
   }
   return value;
 }
@@ -441,8 +348,6 @@ export async function DELETE(request: Request) {
 
 export async function POST(request: Request) {
   const requestStartedAt = Date.now();
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Invalid chat request." }, { status: 400 });
   const supabase = await createClient();
   if (!supabase) return Response.json({ error: "Service unavailable." }, { status: 503 });
   const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
@@ -450,6 +355,8 @@ export async function POST(request: Request) {
   const authenticatedAt = Date.now();
   // Email verification gate matches proxy.ts/dashboard/layout.tsx
   if (!user.email_confirmed_at) return Response.json({ error: "Verify your email to use chat." }, { status: 403 });
+  const accessBlock = geminiAccessBlock(user);
+  if (accessBlock) return Response.json({ error: accessBlock.message, errorCode: accessBlock.errorCode }, { status: accessBlock.status });
   const rateKey = user.id;
   const [minuteLimit, dailyLimit] = await Promise.all([
     checkRateLimit(`chat:${rateKey}`, 20, 60_000),
@@ -459,26 +366,29 @@ export async function POST(request: Request) {
   if (!minuteLimit.allowed) return Response.json({ error: "Too many requests. Please try again in a minute." }, { status: 429 });
   if (!dailyLimit.allowed) return Response.json({ error: "Daily chat limit reached (200/day). Try again tomorrow." }, { status: 429 });
 
+  const jsonBody = await readJsonBody(request, 5_000_000);
+  if (!jsonBody.ok) return Response.json({ error: jsonBody.reason === "too_large" ? "Chat request is too large." : "Invalid chat request." }, { status: jsonBody.reason === "too_large" ? 413 : 400 });
+  const parsed = requestSchema.safeParse(jsonBody.value);
+  if (!parsed.success) return Response.json({ error: "Invalid chat request." }, { status: 400 });
+
   let conversationId: string | undefined;
   let persistenceUnavailable = false;
   const latest = parsed.data.messages.at(-1)!;
   const isSelfHarm = isSelfHarmMessage(latest.content);
-  const clientSnapshot = parsed.data.workspaceSnapshot;
+  const selectedAccountId = parsed.data.selectedAccountId;
   const includeMetaContext = needsMetaContext(parsed.data.messages);
   const isAccountNameLookup = ACCOUNT_NAME_LOOKUP.test(latest.content);
   const fastAnswer = isSelfHarm
     ? null
     : isAccountNameLookup
-      ? await getConnectedAccountAnswer(supabase, user.id, latest.content, clientSnapshot)
-      : getSnapshotAnswer(latest.content, clientSnapshot);
+      ? await getConnectedAccountAnswer(supabase, user.id, latest.content, selectedAccountId)
+      : null;
   const workspaceContextPromise = fastAnswer
     ? Promise.resolve(SKIPPED_WORKSPACE_CONTEXT)
     : !isSelfHarm
       ? !includeMetaContext
         ? Promise.resolve(SKIPPED_WORKSPACE_CONTEXT)
-        : clientSnapshot
-          ? Promise.resolve(`LIVE META ANALYTICS SNAPSHOT:\n${JSON.stringify(clientSnapshot)}`)
-          : getLiveWorkspaceContext(user.id, true)
+        : getLiveWorkspaceContext(user.id, true, selectedAccountId)
       : Promise.resolve(SKIPPED_WORKSPACE_CONTEXT);
 
   // Start Gemini as soon as its context is ready, while Supabase saves the
@@ -506,7 +416,7 @@ export async function POST(request: Request) {
       const { error: messageError } = await supabase.from("chat_messages").insert({ conversation_id: conversationId, role: "user", content: latest.content, image: latest.image ?? null });
       if (messageError) throw messageError;
     } catch (error) {
-      logger.warn("chat_persistence_unavailable", { userId: user.id, reason: error instanceof Error ? error.message : "unknown" });
+      logger.warn("chat_persistence_unavailable", { reason: error instanceof Error ? error.message : "unknown" });
       conversationId = undefined;
       persistenceUnavailable = true;
     }
@@ -516,7 +426,7 @@ export async function POST(request: Request) {
   // Self-harm safe completion: if latest user message signals distress, return
   // a supportive, resource-rich response without calling the LLM. Logs for audit.
   if (isSelfHarm) {
-    logger.warn("chat_self_harm_safe_response", { userId: user.id });
+    logger.warn("chat_self_harm_safe_response");
     const encoder = new TextEncoder();
     const safeAnswer = SELF_HARM_SAFE_RESPONSE;
     // Persist the safe assistant response if possible so history remains consistent
@@ -548,7 +458,6 @@ export async function POST(request: Request) {
     });
   }
 
-  let stream: AsyncGenerator<string>;
   const generated = await generationPromise;
   if ("error" in generated) {
     const error = generated.error;
@@ -571,12 +480,12 @@ export async function POST(request: Request) {
     contextWaitMs: generated.contextWaitMs,
     geminiFirstTokenMs: generated.geminiMs,
     totalMs: Date.now() - requestStartedAt,
-    hasClientSnapshot: Boolean(clientSnapshot && includeMetaContext),
+    hasSelectedAccount: Boolean(selectedAccountId),
     answerSource: provider,
     model,
     thinkingLevel: needsReasoning ? "medium" : "low"
   });
-  stream = withFirstChunk(generated.first, generated.candidate);
+  const stream = withFirstChunk(generated.first, generated.candidate);
 
   const encoder = new TextEncoder();
   let answer = "";

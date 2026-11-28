@@ -30,6 +30,9 @@ export interface PlatformPublisher {
 
 export class FacebookPublisher implements PlatformPublisher {
   async publish(input: MetaPostPayload, token: string) {
+    if (input.mediaType === "CAROUSEL" || input.mediaType === "VIDEO") {
+      throw new MetaError("META_INVALID_MEDIA", "Facebook carousel and video uploads are not supported by this publisher yet.");
+    }
     const service = new MetaFacebookService(token);
     return service.publish(input.targetAccountId!, {
       message: input.caption,
@@ -48,11 +51,12 @@ export class InstagramPublisher implements PlatformPublisher {
 
 export class ThreadsPublisher implements PlatformPublisher {
   async publish(input: MetaPostPayload, token: string) {
+    if (input.mediaType === "CAROUSEL") {
+      throw new MetaError("META_INVALID_MEDIA", "Threads carousel publishing is not supported. Choose a single image or video.");
+    }
     const service = new ThreadsService(token);
     const isText = input.mediaType === "TEXT";
     const mediaUrl = input.mediaUrls?.[0];
-    // Threads carousels are not supported by this integration; publish the first
-    // item as a single image/video rather than silently dropping the media.
     if (!isText && !mediaUrl) throw new MetaError("META_INVALID_MEDIA", "Threads media posts require an accessible HTTPS media URL.");
     return service.publish({ text: input.caption, mediaUrl, mediaType: isText ? "TEXT" : input.mediaType === "VIDEO" ? "VIDEO" : "IMAGE" });
   }

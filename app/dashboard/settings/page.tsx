@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   Bell,
   CheckCircle2,
+  Download,
   KeyRound,
   Link2,
   Link2Off,
@@ -25,6 +26,7 @@ import type { MetaAccount } from "@/lib/meta-api";
 
 import { useDashboardStore } from "@/lib/stores/dashboard-store";
 import { accountStorageKey } from "@/lib/account-storage";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { DEFAULT_TTS_PRESENTATION, isTtsPresentation, TTS_PREFERENCE_STORAGE_KEY, type TtsPresentation } from "@/lib/ai/tts-preference";
 
 const SETTINGS_INPUT =
@@ -194,6 +196,10 @@ export default function SettingsPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
+  // Workspace data export
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState("");
+
   // Toast message state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -308,8 +314,8 @@ export default function SettingsPage() {
       setPasswordError("Please enter your current password.");
       return;
     }
-    if (passwords.newPass.length < 8) {
-      setPasswordError("New password must be at least 8 characters long.");
+    if (passwords.newPass.length < PASSWORD_MIN_LENGTH) {
+      setPasswordError(`New password must be at least ${PASSWORD_MIN_LENGTH} characters long.`);
       return;
     }
     if (passwords.newPass !== passwords.confirmPass) {
@@ -377,7 +383,7 @@ export default function SettingsPage() {
       setDeleteSuccess(true);
       setServerDeleted(res.status !== 404);
       triggerToast(res.status === 404
-        ? "Browser data cleared. Contact hello@eduverse.app to request permanent server deletion."
+        ? "Browser data cleared. Contact privacy@eduverse.app to request permanent server deletion."
         : "Account deleted. Signing out…");
       setTimeout(() => { router.push("/login"); }, res.status === 404 ? 1500 : 1200);
     } catch (err) {
@@ -396,7 +402,7 @@ export default function SettingsPage() {
       const response = await fetch("/api/meta/connect", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountId: account.id })
+        body: JSON.stringify({ accountId: account.id, platform: account.platform })
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.message || "Could not disconnect this account.");
@@ -407,6 +413,32 @@ export default function SettingsPage() {
       setConnectedAccountsError(error instanceof Error ? error.message : "Could not disconnect this account.");
     } finally {
       setDisconnectingAccount(null);
+    }
+  }
+
+  async function downloadWorkspaceData() {
+    setExportLoading(true);
+    setExportError("");
+    try {
+      const response = await fetch("/api/account/export", { cache: "no-store" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.message || "Your data download could not be prepared.");
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "eduverse-workspace-export.json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
+      triggerToast("Workspace data downloaded.");
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : "Your data download could not be prepared.");
+    } finally {
+      setExportLoading(false);
     }
   }
 
@@ -617,6 +649,26 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
+        {/* Data Export Card */}
+        <Card>
+          <CardContent className="flex gap-4 p-5">
+            <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Download className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">Download workspace data</p>
+              <p className="mt-1 text-sm leading-6 text-mutedText">
+                Save your profile and shared workspace content as a JSON file. Connected account tokens are never included.
+              </p>
+              <Button className="mt-4" disabled={exportLoading} onClick={() => void downloadWorkspaceData()} size="sm" variant="secondary">
+                <Download aria-hidden="true" className="h-4 w-4" />
+                {exportLoading ? "Preparing download…" : "Download JSON"}
+              </Button>
+              {exportError && <p role="alert" className="mt-3 text-xs text-danger">{exportError}</p>}
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Delete Account Card */}
         <Card className="border-danger/30">
           <CardContent className="flex gap-4 p-5">
@@ -758,7 +810,8 @@ export default function SettingsPage() {
                   autoComplete="new-password"
                   className={SETTINGS_INPUT}
                   onChange={(e) => setPasswords({ ...passwords, newPass: e.target.value })}
-                  placeholder="At least 8 characters…"
+                  minLength={PASSWORD_MIN_LENGTH}
+                  placeholder={`At least ${PASSWORD_MIN_LENGTH} characters…`}
                   required
                   type="password"
                   value={passwords.newPass}

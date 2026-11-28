@@ -48,7 +48,7 @@ export function AiStudio() {
             <p><Check aria-hidden="true" /> Built for the next post, not another report</p>
           </div>
           <Link href="/dashboard/chat" className="ai-studio-link">Explore the AI assistant <ArrowRight aria-hidden="true" /></Link>
-          <div className="ai-studio-footnote"><span className="ai-studio-footnote-mark">i</span> The conversation shown is illustrative. Live answers require a connected workspace.</div>
+          <div className="ai-studio-footnote"><span className="ai-studio-footnote-mark">i</span> The conversation shown is illustrative. Live AI requires a connected workspace, 18+ confirmation, and an active paid AI service.</div>
         </div>
 
         <div className="ai-studio-visual">

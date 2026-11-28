@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { hasSupabaseConfig, supabasePublishableKey, supabaseUrl } from "@/lib/supabase/config";
+import { SITE_URL } from "@/lib/site";
 
 /** Exchanges a short-lived OAuth code for an HttpOnly Supabase session. */
 export async function GET(request: NextRequest) {
-  const destination = new URL("/dashboard", request.url);
+  const destination = new URL("/dashboard", SITE_URL);
   const code = request.nextUrl.searchParams.get("code");
   const next = request.nextUrl.searchParams.get("next");
   // Only allow same-site relative paths; `//evil.com` is rejected explicitly
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
     }
   });
   const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) return NextResponse.redirect(new URL("/login?error=oauth_callback_failed", request.url));
+  if (error) return NextResponse.redirect(new URL("/login?error=oauth_callback_failed", SITE_URL));
   // A recovery link grants a session whose identity proof is the emailed link,
   // so updatePassword may skip the current-password check — but only for
   // sessions minted here, and only for the next 10 minutes. The cookie is

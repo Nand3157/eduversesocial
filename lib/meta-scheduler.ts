@@ -26,6 +26,7 @@ type ClaimedPost = {
   platform: MetaPostPayload["platform"];
   content: string;
   media: string[] | null;
+  media_type: MetaPostPayload["mediaType"];
   account_id: string;
   attempts: number;
   social_accounts: { id: string; external_id: string; encrypted_token: string; token_expires_at?: string | null; scopes?: string[] | null } | Array<{ id: string; external_id: string; encrypted_token: string; token_expires_at?: string | null; scopes?: string[] | null }>;
@@ -54,7 +55,7 @@ export async function processDueMetaPosts(supabase: SupabaseClient, limit = 20) 
 
   const { data: posts } = await supabase
     .from("scheduled_posts")
-    .select("id,platform,content,media,account_id,attempts,social_accounts!inner(id,external_id,encrypted_token,token_expires_at,scopes)")
+    .select("id,platform,content,media,media_type,account_id,attempts,social_accounts!inner(id,external_id,encrypted_token,token_expires_at,scopes)")
     .eq("status", "SCHEDULED")
     .eq("approval_status", "approved")
     .lte("scheduled_at", new Date().toISOString())
@@ -103,7 +104,7 @@ export async function processDueMetaPosts(supabase: SupabaseClient, limit = 20) 
       const media = Array.isArray(row.media) ? row.media : [];
       const payload: MetaPostPayload = {
         platform: row.platform,
-        mediaType: media.length > 1 ? "CAROUSEL" : media.length === 1 ? "IMAGE" : "TEXT",
+        mediaType: row.media_type,
         caption: row.content,
         mediaUrls: media,
         targetAccountId: account.external_id

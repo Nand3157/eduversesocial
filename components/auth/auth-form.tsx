@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Check, Eye, EyeOff, Loader2, X } from "lucide-react";
 import { signIn, signUp, requestPasswordReset, updatePassword, type AuthResult } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
 type Mode = "login" | "signup" | "forgot" | "reset";
 const initialState: AuthResult = {};
@@ -44,7 +45,7 @@ export function AuthForm({ mode, next }: { mode: Mode; next?: string }) {
   const isSignupOrReset = mode === "signup" || mode === "reset";
   const rules = isSignupOrReset
     ? [
-        { label: "At least 12 characters", ok: pwd.length >= 12 },
+        { label: `At least ${PASSWORD_MIN_LENGTH} characters`, ok: pwd.length >= PASSWORD_MIN_LENGTH },
         { label: "Lowercase letter", ok: /[a-z]/.test(pwd) },
         { label: "Uppercase letter", ok: /[A-Z]/.test(pwd) },
         { label: "Number", ok: /\d/.test(pwd) },
@@ -52,7 +53,7 @@ export function AuthForm({ mode, next }: { mode: Mode; next?: string }) {
         { label: "Not a common password", ok: pwd.length < 3 || !["password", "123456", "qwerty", "abc123", "letmein", "welcome", "admin", "password123"].includes(pwd.toLowerCase()) },
       ]
     : [];
-  const strength = !pwd ? 0 : [pwd.length >= 12, /[a-z]/.test(pwd) && /[A-Z]/.test(pwd), /\d/.test(pwd), pwd.length >= 16, /[^A-Za-z0-9]/.test(pwd)].filter(Boolean).length;
+  const strength = !pwd ? 0 : [pwd.length >= PASSWORD_MIN_LENGTH, /[a-z]/.test(pwd) && /[A-Z]/.test(pwd), /\d/.test(pwd), pwd.length >= 16, /[^A-Za-z0-9]/.test(pwd)].filter(Boolean).length;
   const strengthLabel = ["", "Weak", "Fair", "Good", "Strong", "Very strong"][strength] ?? "";
   const strengthColor = ["bg-transparent", "bg-danger", "bg-[var(--warn-soft)]", "bg-[var(--warn-soft)]", "bg-success", "bg-success"][strength] ?? "bg-transparent";
 
@@ -72,6 +73,17 @@ export function AuthForm({ mode, next }: { mode: Mode; next?: string }) {
           />
         </label>
       )}
+      {mode === "signup" && (
+        <label className="flex items-start gap-2.5 rounded-xl border border-borderSoft bg-surface/60 p-3 text-xs leading-5 text-mutedText">
+          <input
+            className="mt-1 h-4 w-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            name="age18Plus"
+            required
+            type="checkbox"
+          />
+          <span>I confirm that I am 18 or older. EduVerse AI features are available only to adults.</span>
+        </label>
+      )}
       {mode !== "reset" && (
         <label className="block text-sm font-medium text-mutedText">
           Email
@@ -85,11 +97,11 @@ export function AuthForm({ mode, next }: { mode: Mode; next?: string }) {
             <input
               autoComplete={mode === "reset" ? "new-password" : mode === "signup" ? "new-password" : "current-password"}
               className={`${inputClass} pr-11`}
-              minLength={mode === "login" ? 8 : 12}
+              minLength={mode === "login" ? 8 : PASSWORD_MIN_LENGTH}
               name="password"
               required
-              pattern={mode === "login" ? undefined : "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{12,}$"}
-              title={mode === "login" ? undefined : "At least 12 characters with upper, lower and number"}
+              pattern={mode === "login" ? undefined : `^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{${PASSWORD_MIN_LENGTH},}$`}
+              title={mode === "login" ? undefined : `At least ${PASSWORD_MIN_LENGTH} characters with upper, lower and number`}
               type={showPassword ? "text" : "password"}
               value={hasPassword ? pwd : undefined}
               onChange={hasPassword ? (e) => setPwd(e.target.value) : undefined}

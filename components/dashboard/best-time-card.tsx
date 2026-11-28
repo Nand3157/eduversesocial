@@ -36,9 +36,13 @@ const CURATED_TIMEZONES = [
   "Pacific/Auckland"
 ];
 
+function normalizeTimezoneAlias(timezone: string): string {
+  return timezone === "Asia/Calcutta" ? "Asia/Kolkata" : timezone;
+}
+
 function browserTimezone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    return normalizeTimezoneAlias(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   } catch {
     return "UTC";
   }
@@ -112,7 +116,7 @@ export function BestTimeCard() {
       try {
         const browserTz = browserTimezone();
         const storedTz = localStorage.getItem(timezoneStorageKey);
-        setTimezone(resolveTimezone(storedTz || browserTz));
+        setTimezone(normalizeTimezoneAlias(resolveTimezone(storedTz || browserTz)));
         const storedPlatform = localStorage.getItem(platformStorageKey);
         if (storedPlatform) setPlatform(storedPlatform);
         const storedContent = localStorage.getItem(contentStorageKey);
@@ -144,7 +148,7 @@ export function BestTimeCard() {
         return "UTC";
       }
     })();
-    const set = new Set([...CURATED_TIMEZONES, browserTz, timezone]);
+    const set = new Set([...CURATED_TIMEZONES, browserTz, timezone].map(normalizeTimezoneAlias));
     return [...set].filter(Boolean).sort();
   }, [timezone]);
 
@@ -208,7 +212,7 @@ export function BestTimeCard() {
             <select
               aria-label="Posting window timezone"
               value={timezone}
-              onChange={(e) => setTimezone(resolveTimezone(e.target.value))}
+              onChange={(e) => setTimezone(normalizeTimezoneAlias(resolveTimezone(e.target.value)))}
               className="h-9 w-full rounded-xl border border-borderSoft bg-surface px-2.5 text-xs text-ink outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40"
             >
               {timezoneOptions.map((tz) => (

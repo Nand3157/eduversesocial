@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 export const runtime = "nodejs";
 
@@ -41,9 +42,6 @@ function sniffImageMime(buffer: Buffer): string | null {
 const UPLOAD_FILE_QUOTA = 500;
 
 export async function POST(request: Request) {
-  const parsed = uploadSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ success: false, message: "Invalid image payload." }, { status: 400 });
-
   const supabase = await createClient();
   if (!supabase) return NextResponse.json({ success: false, message: "Sign in required." }, { status: 401 });
   const { data: { user } } = await supabase.auth.getUser();
@@ -54,6 +52,11 @@ export async function POST(request: Request) {
   if (!(await checkRateLimit(`upload:daily:${user.id}`, 100, 24 * 60 * 60 * 1000)).allowed) {
     return NextResponse.json({ success: false, message: "Daily upload limit reached (100/day). Try again tomorrow." }, { status: 429 });
   }
+
+  const body = await readJsonBody(request, 4_100_000);
+  if (!body.ok) return NextResponse.json({ success: false, message: body.reason === "too_large" ? "Image must be under 4 MB." : "Invalid image payload." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = uploadSchema.safeParse(body.value);
+  if (!parsed.success) return NextResponse.json({ success: false, message: "Invalid image payload." }, { status: 400 });
   // Storage quota: count this user's stored media objects. A listing failure
   // must not lock the user out, so it fails open (the daily rate limit above
   // remains the anti-loop guard either way).

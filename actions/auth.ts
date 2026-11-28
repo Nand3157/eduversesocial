@@ -6,14 +6,14 @@ import { cookies, headers } from "next/headers";
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/http/client-ip";
 import { logger } from "@/lib/logger";
-
-const PASSWORD_MIN = 12;
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
 // --- Password strength rules (signup / reset only) ---
 const passwordSchema = z
   .string()
-  .min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`)
+  .min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters`)
   .max(128, "Password must be at most 128 characters")
   .refine((v) => /[a-z]/.test(v) && /[A-Z]/.test(v) && /\d/.test(v), {
     message: "Include upper and lower case letters and a number",
@@ -94,13 +94,7 @@ export type AuthResult = { error?: string; message?: string };
 async function clientIp(): Promise<string> {
   try {
     const h = await headers();
-    // Prefer Vercel's trusted header, then x-real-ip, then first x-forwarded-for.
-    // x-forwarded-for is client-controlled, so it must not be trusted alone.
-    const vercelIp = h.get("x-real-ip")?.trim();
-    if (vercelIp) return vercelIp;
-    const forwarded = h.get("x-forwarded-for");
-    if (forwarded) return forwarded.split(",")[0]?.trim() ?? "unknown";
-    return h.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+    return getClientIp(h);
   } catch {
     return "unknown";
   }
@@ -143,6 +137,7 @@ export async function signIn(_: AuthResult, formData: FormData): Promise<AuthRes
 export async function signUp(_: AuthResult, formData: FormData): Promise<AuthResult> {
   const parsed = signupSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  if (formData.get("age18Plus") !== "on") return { error: "Confirm that you are 18 or older to create an EduVerse account." };
   // Confirm-password check for signup (prevents typos locking users out)
   const confirm = String(formData.get("confirmPassword") ?? "");
   if (confirm && confirm !== parsed.data.password) return { error: "Passwords do not match" };
@@ -163,7 +158,13 @@ export async function signUp(_: AuthResult, formData: FormData): Promise<AuthRes
   const { error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
-    options: { data: name.success && name.data ? { full_name: name.data } : undefined, emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/auth/callback` }
+    options: {
+      data: {
+        ...(name.success && name.data ? { full_name: name.data } : {}),
+        eduverse_gemini_adult_confirmed: true
+      },
+      emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/auth/callback`
+    }
   });
   // Never leak whether the email already exists — always return generic success
   if (error) {
@@ -174,6 +175,18 @@ export async function signUp(_: AuthResult, formData: FormData): Promise<AuthRes
     return { error: error.message };
   }
   return { message: "Check your email to verify your account." };
+}
+
+export async function confirmGeminiAdultAccess(): Promise<AuthResult> {
+  const supabase = await createClient();
+  if (!supabase) return { error: "Authentication is unavailable. Please try again." };
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || !user.email_confirmed_at) return { error: "Verify your email before enabling AI features." };
+  if (user.user_metadata?.eduverse_gemini_adult_confirmed === true) return { message: "Adult access is already confirmed." };
+
+  const { error } = await supabase.auth.updateUser({ data: { eduverse_gemini_adult_confirmed: true } });
+  if (error) return { error: "Could not save your confirmation. Please try again." };
+  return { message: "Your 18+ confirmation is saved." };
 }
 
 export async function requestPasswordReset(_: AuthResult, formData: FormData): Promise<AuthResult> {

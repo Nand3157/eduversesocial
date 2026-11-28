@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { decrypt } from "@/lib/crypto";
 import { publishToPlatform, safePublishResponse } from "@/lib/social-publisher";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
-import type { MetaPostPayload } from "@/lib/meta-api";
+import { assertHttpsMedia, type MetaPostPayload } from "@/lib/meta-api";
 import { matchesRecurringSlot } from "@/lib/recurring-slots";
 import { refreshInstagramLoginToken } from "@/lib/instagram-login";
 import { encrypt } from "@/lib/crypto";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 const schema = z.object({
   platform: z.enum(["instagram", "facebook", "threads"]),
@@ -16,6 +18,7 @@ const schema = z.object({
   caption: z.string().trim().min(1).max(2200),
   mediaUrls: z.array(z.string().url()).max(10).optional(),
   scheduledTime: z.string().optional(),
+  idempotencyKey: z.string().uuid().optional(),
   approvalStatus: z.enum(["pending", "approved"]).optional(),
   targetAccountId: z.string().min(1),
   hashtags: z.array(z.string().regex(/^#[^\s#]{1,30}$/)).max(8).optional()
@@ -36,12 +39,30 @@ export function validateMedia(input: z.infer<typeof schema>): string | null {
   if (input.mediaType === "TEXT" && media.length > 0) {
     return "Text posts cannot include media URLs.";
   }
+  if (input.mediaType === "CAROUSEL" && media.length < 2) {
+    return "Carousel posts require at least two media URLs.";
+  }
+  if ((input.mediaType === "IMAGE" || input.mediaType === "VIDEO") && media.length !== 1) {
+    return `${input.mediaType.toLowerCase()} posts require exactly one media URL.`;
+  }
+  if (input.mediaType === "CAROUSEL" && input.platform !== "instagram") {
+    return `Carousel publishing is not supported for ${input.platform}. Choose a single image or video.`;
+  }
+  if (input.platform === "facebook" && input.mediaType === "VIDEO") {
+    return "Facebook video uploads are not available yet. Choose an image or text post.";
+  }
+  try {
+    for (const url of media) assertHttpsMedia(url);
+  } catch (error) {
+    return error instanceof Error ? error.message : "Media URLs must be public HTTPS links.";
+  }
   return null;
 }
 
 export async function POST(request: Request) {
-  const body = await request.json().catch(() => null);
-  const parsed = schema.safeParse(body);
+  const body = await readJsonBody(request, 65_536);
+  if (!body.ok) return NextResponse.json({ success: false, errorCode: "META_INVALID_MEDIA", message: body.reason === "too_large" ? "Publish request is too large." : "Invalid publish payload." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = schema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ success: false, errorCode: "META_INVALID_MEDIA", message: "Invalid publish payload." }, { status: 400 });
   const invalidMedia = validateMedia(parsed.data);
   if (invalidMedia) return NextResponse.json({ success: false, errorCode: "META_INVALID_MEDIA", message: invalidMedia }, { status: 400 });
@@ -61,6 +82,9 @@ export async function POST(request: Request) {
   if (!member) return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: "Workspace unavailable." }, { status: 403 });
 
   const input = parsed.data;
+  if (input.scheduledTime && !input.idempotencyKey) {
+    return NextResponse.json({ success: false, errorCode: "META_INVALID_MEDIA", message: "Please retry scheduling from the publisher." }, { status: 400 });
+  }
   // Append hashtags to caption if supplied (space-separated, trimmed to 2200)
   const finalCaption = input.hashtags?.length ? `${input.caption.trim()} ${input.hashtags.join(" ")}`.slice(0, 2200) : input.caption;
   const { data: account } = await supabase
@@ -85,7 +109,10 @@ export async function POST(request: Request) {
       .eq("workspace_id", member.workspace_id).eq("account_id", account.id).eq("enabled", true);
     const slotRequiresApproval = (recurringSlots ?? []).some((slot) => slot.approval_required && matchesRecurringSlot(scheduled.toISOString(), slot));
     const approvalStatus = input.approvalStatus === "pending" || slotRequiresApproval ? "pending" : "approved";
-    const idempotencyKey = `${user.id}:${input.platform}:${input.targetAccountId}:${scheduled.toISOString()}:${finalCaption}`;
+    const idempotencyKey = createHash("sha256").update(JSON.stringify([
+      user.id, input.idempotencyKey, input.platform, account.id, input.mediaType,
+      finalCaption, input.mediaUrls ?? [], scheduled.toISOString(), approvalStatus
+    ])).digest("hex");
     const { data: post, error } = await supabase
       .from("scheduled_posts")
       .insert({
@@ -95,6 +122,7 @@ export async function POST(request: Request) {
         account_id: account.id,
         content: finalCaption,
         media: input.mediaUrls || [],
+        media_type: input.mediaType,
         scheduled_at: scheduled.toISOString(),
         status: "SCHEDULED",
         approval_status: approvalStatus,
@@ -103,11 +131,14 @@ export async function POST(request: Request) {
       .select("id")
       .single();
     if (error?.code === "23505") {
-      const { data: existing } = await supabase.from("scheduled_posts").select("id").eq("idempotency_key", idempotencyKey).maybeSingle();
-      if (existing) return NextResponse.json({ success: true, platform: input.platform, postId: existing.id, url: null, publishedAt: null, status: "SCHEDULED" });
+      const { data: existing } = await supabase.from("scheduled_posts").select("id,status,approval_status,published_at,external_url").eq("idempotency_key", idempotencyKey).maybeSingle();
+      if (existing?.status === "SCHEDULED") return NextResponse.json({ success: true, platform: input.platform, postId: existing.id, url: null, publishedAt: null, status: existing.status, approvalStatus: existing.approval_status });
+      if (existing?.status === "PUBLISHING") return NextResponse.json({ success: true, platform: input.platform, postId: existing.id, url: null, publishedAt: null, status: existing.status, approvalStatus: existing.approval_status }, { status: 202 });
+      if (existing?.status === "PUBLISHED") return NextResponse.json({ success: true, platform: input.platform, postId: existing.id, url: existing.external_url, publishedAt: existing.published_at, status: existing.status });
+      if (existing) return NextResponse.json({ success: false, errorCode: "META_POST_STATE", message: existing.status === "PUBLISHING" ? "This post is already being published." : `This scheduled post is ${existing.status.toLowerCase()}. Create a new schedule to try again.` }, { status: 409 });
     }
     if (error) {
-      logger.error("schedule_insert_failed", { userId: user.id, platform: input.platform, reason: error.message });
+      logger.error("schedule_insert_failed", { platform: input.platform, reason: error.message });
       return NextResponse.json({ success: false, errorCode: "META_API_ERROR", message: "Could not schedule post." }, { status: 500 });
     }
     return NextResponse.json({ success: true, platform: input.platform, postId: post.id, url: null, publishedAt: null, status: "SCHEDULED", approvalStatus });
@@ -139,7 +170,6 @@ export async function POST(request: Request) {
     if (safe.errorCode === "META_PERMISSION_ERROR") {
       safe.message = `${safe.message} Grant publish access (pages_manage_posts for Pages, instagram_content_publish for Instagram) under App Review → Permissions and Features in the Meta developer dashboard, then reconnect the account.`;
     }
-
     // Record the rejected attempt as a failed post, the same fact the scheduled
     // path writes, so account health monitoring raises its publish-failure alert
     // on the next check instead of the failure only living in this response.

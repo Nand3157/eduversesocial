@@ -57,6 +57,7 @@ See `.env.example` for the full list of settings. The important values are:
 - `META_APP_ID`, `META_APP_SECRET`, and `META_REDIRECT_URI`
 - `THREADS_APP_ID`, `THREADS_APP_SECRET`, and `THREADS_REDIRECT_URI`
 - `GEMINI_API_KEY` (optional)
+- `GEMINI_PAID_SERVICE_CONFIRMED=true` only after verifying the Gemini API project has active Cloud Billing. AI endpoints require this flag and an 18+ user confirmation.
 - `SCHEDULER_SECRET` or Vercel's `CRON_SECRET`
 - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for shared production rate limits
 
@@ -66,17 +67,17 @@ After adding the environment values, apply Supabase migrations with `npm run db:
 
 Start at [`/developers`](https://eduversesocial.vercel.app/developers) if you are building an integration. It links to every machine-readable resource.
 
-| Resource | Use it for |
-| --- | --- |
-| [`/api`](https://eduversesocial.vercel.app/api) | API index and links to the public surface |
-| [`/api/v1/health`](https://eduversesocial.vercel.app/api/v1/health) | Zero-auth service smoke test |
-| [`/api/v1/reviews`](https://eduversesocial.vercel.app/api/v1/reviews) | Read approved reviews; `POST` submits a moderated review |
-| [`/openapi.json`](https://eduversesocial.vercel.app/openapi.json) | OpenAPI 3.1 description |
-| [`/api/openapi.yaml`](https://eduversesocial.vercel.app/api/openapi.yaml) | The same API in YAML |
-| [`/api/tools.json`](https://eduversesocial.vercel.app/api/tools.json) | Function-calling definitions |
-| [`/.well-known/mcp`](https://eduversesocial.vercel.app/.well-known/mcp) | MCP Streamable HTTP JSON-RPC endpoint |
-| [`/llms.txt`](https://eduversesocial.vercel.app/llms.txt) | Plain-language agent guide |
-| [`/md/`](https://eduversesocial.vercel.app/md/) | Markdown versions of public pages |
+| Resource                                                                  | Use it for                                               |
+| ------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [`/api`](https://eduversesocial.vercel.app/api)                           | API index and links to the public surface                |
+| [`/api/v1/health`](https://eduversesocial.vercel.app/api/v1/health)       | Zero-auth service smoke test                             |
+| [`/api/v1/reviews`](https://eduversesocial.vercel.app/api/v1/reviews)     | Read approved reviews; `POST` submits a moderated review |
+| [`/openapi.json`](https://eduversesocial.vercel.app/openapi.json)         | OpenAPI 3.1 description                                  |
+| [`/api/openapi.yaml`](https://eduversesocial.vercel.app/api/openapi.yaml) | The same API in YAML                                     |
+| [`/api/tools.json`](https://eduversesocial.vercel.app/api/tools.json)     | Function-calling definitions                             |
+| [`/.well-known/mcp`](https://eduversesocial.vercel.app/.well-known/mcp)   | MCP Streamable HTTP JSON-RPC endpoint                    |
+| [`/llms.txt`](https://eduversesocial.vercel.app/llms.txt)                 | Plain-language agent guide                               |
+| [`/md/`](https://eduversesocial.vercel.app/md/)                           | Markdown versions of public pages                        |
 
 The `/api/v1/` paths are the stable public aliases. The older unversioned paths remain for compatibility. API failures use `application/problem+json` with a stable `code`, human `message`, and `resolution`. Public responses include `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`; a `429` also includes `Retry-After`.
 
@@ -86,7 +87,7 @@ The public health and review reads work without an account. Protected analytics,
 
 Meta connections use the official consent screens. EduVerse never asks for a Meta password. Connected tokens are encrypted with AES-256-GCM, scoped to the workspace, and removed when an account is disconnected. Workspace tables use Supabase RLS. Uploads are checked for supported image types before storage.
 
-The scheduler is protected by a timing-safe secret and uses idempotency keys so a retry does not publish the same post twice. Rate limiting uses Upstash Redis in production when configured, with a development fallback.
+The scheduler is protected by a timing-safe secret and uses idempotency keys so a retry does not publish the same post twice. Configure Upstash Redis for production rate limits; rate-limited production requests fail closed if it is missing or unavailable. Development uses an in-memory fallback.
 
 Read the full [Privacy & Data Security page](https://eduversesocial.vercel.app/privacy). For deletion, privacy, support, or partnership questions, use [Contact EduVerse](https://eduversesocial.vercel.app/contact).
 

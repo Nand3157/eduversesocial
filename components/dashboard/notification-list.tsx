@@ -15,16 +15,16 @@ export type NotificationRow = {
   created_at: string;
 };
 
-/** Relative timestamp computed from the row — no hardcoded "2 hours ago". */
-function timeAgo(iso: string): string {
-  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
+/** Stable server/client formatting prevents locale-dependent hydration errors. */
+function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC"
+  }).format(date);
 }
 
 export function NotificationList({ notifications, error }: { notifications: NotificationRow[]; error: boolean }) {
@@ -79,11 +79,11 @@ export function NotificationList({ notifications, error }: { notifications: Noti
                 <p className="font-medium text-ink">{notification.title}</p>
                 <p className="mt-1 text-sm leading-6 text-mutedText">{notification.body}</p>
                 <p className="mt-2 text-xs text-faintText">
-                  {timeAgo(notification.created_at)}
+                  {formatDate(notification.created_at)}
                   {!notification.read_at && <span className="sr-only"> — unread</span>}
                 </p>
               </div>
-              {!notification.read_at && <button type="button" onClick={() => void markRead(notification.id)} disabled={updating !== null} className="ml-auto inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full border border-borderSoft px-3 text-xs font-medium text-mutedText hover:border-primary/40 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:opacity-50"><Check aria-hidden="true" className="h-3.5 w-3.5" />{updating === notification.id ? "Saving…" : "Mark read"}</button>}
+              {!notification.read_at && <button type="button" onClick={() => void markRead(notification.id)} disabled={updating !== null} className="ml-auto inline-flex min-h-[40px] shrink-0 self-start items-center gap-1 rounded-full border border-borderSoft px-3 text-xs font-medium text-mutedText hover:border-primary/40 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:opacity-50"><Check aria-hidden="true" className="h-3.5 w-3.5" />{updating === notification.id ? "Saving…" : "Mark read"}</button>}
             </CardContent>
           </Card>
         </motion.div>

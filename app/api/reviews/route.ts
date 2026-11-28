@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 import { clientKey, problemResponse, withRateLimitHeaders } from "@/lib/api-response";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 export const runtime = "nodejs";
 
@@ -63,7 +64,9 @@ export async function GET(request: Request) {
  * before it ever appears publicly. Rate limited per IP/user to slow spam.
  */
 export async function POST(request: Request) {
-  const parsed = reviewSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request, 16_384);
+  if (!body.ok) return problemResponse(body.reason === "too_large" ? 413 : 400, body.reason === "too_large" ? "REVIEW_TOO_LARGE" : "INVALID_REVIEW", body.reason === "too_large" ? "Review is too large." : "Review fields are invalid.", "Keep review details within the form limits.", request);
+  const parsed = reviewSchema.safeParse(body.value);
   const limit = 5;
   if (!parsed.success) return problemResponse(400, "INVALID_REVIEW", "Review fields are invalid.", "Provide name, rating from 1 to 5, and content under 800 characters.", request);
 

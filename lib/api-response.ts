@@ -1,5 +1,6 @@
 import type { RateLimitResult } from "@/lib/rate-limit";
 import { SITE_URL } from "@/lib/site";
+import { getClientIp } from "@/lib/http/client-ip";
 
 export type ApiProblem = {
   type: string;
@@ -50,7 +51,5 @@ export function withRateLimitHeaders<T extends Response>(response: T, limit: num
 }
 
 export function clientKey(request: Request, prefix: string): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  return `${prefix}:${realIp || forwarded || "anonymous"}`;
+  return `${prefix}:${getClientIp(request.headers)}`;
 }

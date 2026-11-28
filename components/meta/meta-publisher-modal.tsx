@@ -180,8 +180,15 @@ export function MetaPublisherModal({ isOpen, onClose, onSuccess, initialCaption,
   const [hashtags, setHashtags] = useState<string[]>([]);
   const [hashtagInput, setHashtagInput] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const scheduleRequestRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const [wasOpen, setWasOpen] = useState(false);
+
+  useEffect(() => {
+    if (platform !== "instagram" && mediaType === "CAROUSEL") setMediaType("IMAGE");
+    if (platform === "facebook" && mediaType === "VIDEO") setMediaType("IMAGE");
+  }, [platform, mediaType]);
+
   if (isOpen && !wasOpen) {
     setWasOpen(true);
     setNeedsApproval(false);
@@ -380,33 +387,39 @@ export function MetaPublisherModal({ isOpen, onClose, onSuccess, initialCaption,
     setPublishedResult(null);
 
     const parsedMediaUrls = allMediaUrls();
+    const requestPayload = {
+      platform,
+      targetAccountId: selectedAccount?.id ?? connectedAccounts.find((account) => account.platform === platform)?.id,
+      mediaType,
+      caption,
+      mediaUrls: mediaType === "TEXT" ? undefined : parsedMediaUrls,
+      scheduledTime: scheduleDate ? new Date(scheduleDate).toISOString() : undefined,
+      approvalStatus: scheduleDate && needsApproval ? "pending" : "approved",
+      hashtags
+    };
+    const fingerprint = JSON.stringify(requestPayload);
+    if (scheduleDate && scheduleRequestRef.current?.fingerprint !== fingerprint) {
+      scheduleRequestRef.current = { fingerprint, key: crypto.randomUUID() };
+    }
 
     try {
       const res = await fetch("/api/meta/publish", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },          body: JSON.stringify({
-          platform,
-          targetAccountId: selectedAccount?.id ?? connectedAccounts.find((account) => account.platform === platform)?.id,
-          mediaType,
-          caption,
-          mediaUrls: mediaType === "TEXT" ? undefined : parsedMediaUrls,
-          // datetime-local is the user's local time; convert to UTC ISO so the
-          // server schedules the same instant regardless of its own timezone.
-          scheduledTime: scheduleDate ? new Date(scheduleDate).toISOString() : undefined,
-          approvalStatus: scheduleDate && needsApproval ? "pending" : "approved",
-          hashtags
-        })
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...requestPayload, ...(scheduleRequestRef.current ? { idempotencyKey: scheduleRequestRef.current.key } : {}) })
       });
 
       const data = await res.json();
       // Structural classification: every publish/upload response carries a
       // machine-readable `success` flag — never sniff message text for red/green.
       if (res.ok && data.success !== false) {
-        setPublishedResult({ message: data.status === "SCHEDULED" ? data.approvalStatus === "pending" ? `Post scheduled for review (${data.postId})` : `Post scheduled (${data.postId})` : `Published and confirmed by Meta (${data.postId})`, isError: false });
+        if (data.status !== "PUBLISHING") scheduleRequestRef.current = null;
+        setPublishedResult({ message: data.status === "SCHEDULED" ? data.approvalStatus === "pending" ? `Post scheduled for review (${data.postId})` : `Post scheduled (${data.postId})` : data.status === "PUBLISHED" ? `Published and confirmed by Meta (${data.postId})` : data.status === "PUBLISHING" ? `Post is being published (${data.postId})` : `Post status: ${data.status} (${data.postId})`, isError: false });
         setCelebrateKey((key) => key + 1);
         window.dispatchEvent(new Event("eduverse:analytics-refresh"));
         onSuccess?.({ status: data.status, approvalStatus: data.approvalStatus });
       } else {
+        if (res.status === 409) scheduleRequestRef.current = null;
         setPublishedResult({ message: data.message || data.error || "Failed to publish. Check the post details and try again.", isError: true });
       }
     } catch {
@@ -464,6 +477,8 @@ export function MetaPublisherModal({ isOpen, onClose, onSuccess, initialCaption,
                     onClick={() => {
                       setPlatform(id);
                       setSelectedAccount(account);
+                      if (id !== "instagram" && mediaType === "CAROUSEL") setMediaType("IMAGE");
+                      if (id === "facebook" && mediaType === "VIDEO") setMediaType("IMAGE");
                     }}
                     className={`touch-manipulation rounded-xl border p-3 text-left outline-none transition-[border-color,background-color,box-shadow] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 ${
                       selected
@@ -491,9 +506,9 @@ export function MetaPublisherModal({ isOpen, onClose, onSuccess, initialCaption,
                   onChange={(e) => setMediaType(e.target.value as typeof mediaType)}
                   className={`${FIELD_CLASS} p-2.5`}
                 >
-                  <option value="CAROUSEL">Carousel</option>
+                  <option value="CAROUSEL" disabled={platform !== "instagram"}>Carousel{platform !== "instagram" ? " (Instagram only)" : ""}</option>
                   <option value="IMAGE">Single Image</option>
-                  <option value="VIDEO">Reels Short Video</option>
+                  <option value="VIDEO" disabled={platform === "facebook"}>Reels Short Video{platform === "facebook" ? " (not available on Facebook)" : ""}</option>
                   <option value="TEXT">Text Post</option>
                 </select>
               </div>

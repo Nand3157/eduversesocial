@@ -264,19 +264,15 @@ describe("MCP server handshake (#12)", () => {
 });
 
 describe("organization structured data (#10)", () => {
-  it("includes contactPoint with email, phone, and contactType plus a PostalAddress", () => {
+  it("includes verified support contact details without invented phone or address data", () => {
     const jsonLd = buildOrganizationJsonLd(BASE) as Record<string, unknown> & {
-      contactPoint: Array<{ "@type": string; email: string; telephone: string; contactType: string }>;
-      address: { "@type": string; streetAddress: string; addressLocality: string; addressRegion: string; postalCode: string; addressCountry: string };
+      contactPoint: Array<{ "@type": string; email: string; contactType: string }>;
     };
     expect(jsonLd["@type"]).toBe("Organization");
     expect(jsonLd.contactPoint[0].email).toBe(SITE.email);
-    expect(jsonLd.contactPoint[0].telephone).toBe(SITE.phone);
     expect(jsonLd.contactPoint[0].contactType).toBeTruthy();
-    expect(jsonLd.address["@type"]).toBe("PostalAddress");
-    for (const field of ["streetAddress", "addressLocality", "addressRegion", "postalCode", "addressCountry"]) {
-      expect(String(jsonLd.address[field as keyof typeof jsonLd.address])).toBeTruthy();
-    }
+    expect(jsonLd.contactPoint[0]).not.toHaveProperty("telephone");
+    expect(jsonLd).not.toHaveProperty("address");
   });
 });
 

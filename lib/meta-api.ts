@@ -1,5 +1,7 @@
 import { META_GRAPH_VERSION as GRAPH_VERSION } from "@/lib/meta-config";
 import { MetaError } from "@/lib/meta-errors";
+import { isIP } from "node:net";
+import { isPublicIpAddress } from "@/lib/http/public-ip";
 
 export type Platform = "instagram" | "facebook" | "threads";
 export interface MetaAccount {
@@ -70,7 +72,12 @@ export function assertHttpsMedia(url: string): string {
   }
   if (parsed.protocol !== "https:") throw new MetaError("META_INVALID_MEDIA", "Media URL must use HTTPS.");
   const hostname = parsed.hostname.toLowerCase();
-  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "0.0.0.0" || /^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(hostname)) {
+  const ipHost = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+  const addressFamily = isIP(ipHost);
+  if (
+    hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") ||
+    (addressFamily !== 0 && !isPublicIpAddress(ipHost, addressFamily))
+  ) {
     throw new MetaError("META_INVALID_MEDIA", "Media URL must point to a public HTTPS host.");
   }
   return parsed.toString();

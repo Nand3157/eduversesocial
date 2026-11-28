@@ -592,8 +592,8 @@ export function DemoDashboard() {
               Liked the preview? <strong className="text-ink">Create a free account</strong> and connect Meta for the live version. No credit card.
             </span>
           </div>
-          <Button asChild className="rounded-full bg-primary text-primary-foreground hover:bg-primary-strong">
-            <Link href="/signup">Start free — no OAuth needed to peek</Link>
+          <Button asChild className="w-full rounded-full bg-primary text-primary-foreground hover:bg-primary-strong sm:w-auto">
+            <Link href="/signup">Start free — explore more</Link>
           </Button>
         </CardContent>
       </Card>

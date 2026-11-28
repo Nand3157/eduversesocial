@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { encrypt } from "@/lib/crypto";
 import { graphRequest } from "@/lib/meta-api";
 import { logger } from "@/lib/logger";
+import { verifyOAuthState } from "@/lib/oauth-state";
 
 type InstagramToken = { access_token?: string; user_id?: string | number; expires_in?: number };
 
@@ -20,7 +21,10 @@ export async function GET(request: Request) {
   };
 
   if (url.searchParams.has("error")) return fail("denied");
-  if (!state || !expected || state !== expected) return fail("state_invalid");
+  const supabase = await createClient();
+  const { data: { user } } = supabase ? await supabase.auth.getUser() : { data: { user: null } };
+  if (!supabase || !user) return fail("not_authenticated");
+  if (!verifyOAuthState(expected, state, user.id)) return fail("state_invalid");
   const code = url.searchParams.get("code");
   if (!code || !INSTAGRAM_APP_ID || !INSTAGRAM_APP_SECRET || !INSTAGRAM_REDIRECT_URI) return fail("oauth_failed");
 
@@ -43,9 +47,6 @@ export async function GET(request: Request) {
     const longToken = await longResponse.json() as InstagramToken;
     if (!longResponse.ok || !longToken.access_token) return fail("token_exchange_failed");
 
-    const supabase = await createClient();
-    const { data: { user } } = supabase ? await supabase.auth.getUser() : { data: { user: null } };
-    if (!supabase || !user) return fail("not_authenticated");
     const { data: member } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", user.id).limit(1).maybeSingle();
     if (!member) return fail("workspace_missing");
 

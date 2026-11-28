@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 const updateSchema = z.object({ id: z.string().uuid() });
 
 export async function PATCH(request: Request) {
-  const parsed = updateSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request, 4_096);
+  if (!body.ok) return Response.json({ error: body.reason === "too_large" ? "Request is too large." : "Invalid notification." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = updateSchema.safeParse(body.value);
   if (!parsed.success) return Response.json({ error: "Invalid notification." }, { status: 400 });
 
   const supabase = await createClient();

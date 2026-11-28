@@ -477,9 +477,9 @@ export async function fetchMetaAnalytics(token?: string, bypassCache = false, au
     return withStoredMemory({ ...emptyAnalytics("Live analytics are not cached yet."), accounts: selectedAccount ? [selectedAccount].flatMap(accountFromStored) : stored.flatMap(accountFromStored) }, savedMemory);
   }
 
-  // Accounts store page-scoped tokens, so insights are fetched per node with
-  // that node's own token. There is deliberately no /me/accounts enumeration:
-  // that user-scoped endpoint cannot be called with a page access token.
+  // Accounts store integration-specific tokens, so insights are fetched per
+  // node with that node's own token. There is deliberately no /me/accounts
+  // enumeration: that user-scoped endpoint cannot be called with a Page token.
   const tokens = new Map<string, string>();
   for (const row of stored) {
     if (row.status !== "active" || !row.encrypted_token) continue;

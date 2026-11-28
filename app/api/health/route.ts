@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { headers } from "next/headers";
 import { problemResponse, withRateLimitHeaders } from "@/lib/api-response";
+import { getClientIp } from "@/lib/http/client-ip";
 
 export async function GET(request: Request) {
   const incoming = await headers();
-  const ip = incoming.get("x-real-ip") ?? incoming.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = getClientIp(incoming);
   const limit = 60;
   const rate = await checkRateLimit(`health:${ip}`, limit, 60_000);
   if (!rate.allowed) {

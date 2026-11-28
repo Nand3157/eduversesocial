@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     "How EduVerse collects user data, uses AI (Google Gemini), and shares data with third parties (Supabase, Meta, Google, Vercel): permissions requested, how tokens are encrypted and stored, retention, revocation, and your rights.",
 };
 
-const lastUpdated = "August 31, 2026";
+const lastUpdated = "November 3, 2026";
 
 function Section({ icon: Icon, title, children, id }: { icon: React.ElementType; title: string; children: React.ReactNode; id?: string }) {
   return (
@@ -85,8 +85,8 @@ export default function PrivacyPage() {
                   and data from Meta when you connect.
                 </li>
                 <li>
-                  <strong className="text-ink">We use AI</strong> — every chat message and a live analytics snapshot is sent to Google
-                  Gemini ({getGeminiModel()}) to generate answers. No training on your data without consent.
+                  <strong className="text-ink">We use AI</strong> — chat requests send recent conversation messages and workspace analytics to
+                  Google Gemini ({getGeminiModel()}). AI use requires adult confirmation and an active paid service; Google&apos;s data terms depend on region.
                 </li>
                 <li>
                   <strong className="text-ink">We share data with third parties only when needed:</strong> Supabase (database/auth/storage),
@@ -94,7 +94,7 @@ export default function PrivacyPage() {
                 </li>
                 <li>OAuth happens on Meta&apos;s screen — EduVerse never sees your Meta password.</li>
                 <li>Access tokens are encrypted with AES-256-GCM and scoped to your workspace via Supabase RLS.</li>
-                <li>You can disconnect or revoke anytime from Settings or from Meta → Business integrations.</li>
+                <li>Disconnect in Settings to remove a stored token; revoke Meta&apos;s authorization in Meta Business Integrations.</li>
                 <li>We never sell data. See full details below.</li>
                 <li>
                   Try the <Link href="/demo" className="font-medium text-primary hover:underline">sandbox demo</Link> to preview without OAuth.
@@ -131,7 +131,7 @@ export default function PrivacyPage() {
                         <code className="rounded bg-surface px-1 py-0.5">chat_messages</code>, plus memory entries you save.
                       </li>
                       <li>
-                        <strong className="text-ink">Support:</strong> messages you send to {SITE.email} and phone inquiries to {SITE.phone}.
+                        <strong className="text-ink">Support:</strong> messages you send to {SITE.email} or privacy@eduverse.app.
                       </li>
                     </ul>
                   </CardContent>
@@ -145,12 +145,10 @@ export default function PrivacyPage() {
                       <li>
                         <strong className="text-ink">Usage & device:</strong> IP address (for rate limiting via{" "}
                         <code className="rounded bg-surface px-1 py-0.5">x-forwarded-for</code>), browser, requested routes, and timestamps —
-                        used only for security and rate limits (<code className="rounded bg-surface px-1 py-0.5">chat: 60/min</code>,{" "}
-                        <code className="rounded bg-surface px-1 py-0.5">reviews: 5/min</code>).
+                        used for security and rate limits. Chat is limited to 20 requests per minute and 200 per day per account; review submissions are limited to 5 per minute per account or client.
                       </li>
                       <li>
-                        <strong className="text-ink">Cookies & storage:</strong> Supabase auth cookies (
-                        <code className="rounded bg-surface px-1 py-0.5">sb-auth-token</code>), OAuth state cookies (HttpOnly, SameSite=Lax,
+                        <strong className="text-ink">Cookies & storage:</strong> Supabase session cookies, OAuth state cookies (HttpOnly, SameSite=Lax,
                         600–1,800s), and local app preferences. No third-party advertising cookies.
                       </li>
                       <li>
@@ -176,9 +174,9 @@ export default function PrivacyPage() {
               </div>
               <p className="text-xs">
                 Legal basis (GDPR): performance of contract (provide EduVerse), legitimate interest (security, prevent abuse), and consent
-                (Meta connection, AI chat). You can request access/export or deletion at{" "}
-                <a href={`mailto:${SITE.email}`} className="font-medium text-primary hover:underline">
-                  {SITE.email}
+                (Meta connection, AI chat). Download your workspace export from Settings, or email{" "}
+                <a href="mailto:privacy@eduverse.app" className="font-medium text-primary hover:underline">
+                  privacy@eduverse.app
                 </a>
                 .
               </p>
@@ -249,9 +247,10 @@ export default function PrivacyPage() {
 
             <Section icon={KeyRound} title="How tokens are protected" id="tokens">
               <p>
-                After you approve on Meta, Meta redirects back with a short-lived code. EduVerse exchanges that code server-side for a
-                long-lived (30-day) User Access Token, then immediately enumerates your Pages and linked Instagram Business accounts. Only
-                the resulting <strong className="font-semibold text-ink">page-scoped tokens</strong> are retained.
+                After you approve on Meta, Meta redirects back with a short-lived code. EduVerse exchanges that code server-side and stores
+                the access token needed by the selected integration: a Page token for Facebook-linked accounts, or the professional account
+                token for direct Instagram Login and Threads. Tokens are encrypted before they are saved; their expiry depends on the
+                integration and the expiry information Meta returns.
               </p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>
@@ -304,11 +303,14 @@ export default function PrivacyPage() {
                   workspaces&apos; data. Tokens never leave our server except to call the Meta Graph API directly.
                 </li>
                 <li>
-                  <strong className="font-semibold text-ink">Purpose & retention:</strong> solely to generate the assistant&apos;s reply for your
-                  request. Google&apos;s API processes the prompt transiently under its API terms; we do not allow training on your prompts
-                  without your explicit consent. Your chat history is stored in Supabase (
-                  <code className="rounded bg-surface px-1 py-0.5">chat_messages</code>) so you can revisit conversations — delete via
-                  Settings or by emailing {SITE.email}.
+                  <strong className="font-semibold text-ink">Purpose & retention:</strong> to generate the assistant&apos;s reply. Your chat history is stored in Supabase (
+                  <code className="rounded bg-surface px-1 py-0.5">chat_messages</code>) so you can revisit conversations. Google&apos;s current terms say that
+                  prompts and replies sent through unpaid Gemini API quota may be used to improve Google products and may be reviewed by people;
+                  paid API prompts and replies are not used to improve products, but may be logged for a limited time for abuse monitoring.
+                  Google says not to submit sensitive, confidential, or personal information to unpaid services. Only paid Gemini API service is
+                  permitted for customer apps accessed in the EEA, Switzerland, or UK. EduVerse AI is limited to adults 18 or older and is disabled
+                  until the EduVerse administrator confirms a paid Gemini API project. Confirm the service billing tier before using chat, and
+                  request account deletion in Settings or contact privacy@eduverse.app for help.
                 </li>
                 <li>
                   <strong className="font-semibold text-ink">Human review & accuracy:</strong> AI output may be inaccurate or hallucinated.
@@ -317,7 +319,7 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   <strong className="font-semibold text-ink">How to opt out:</strong> simply do not use Dashboard &gt; Chat. All other features
-                  (analytics, scheduling, publishing) work without calling the AI provider. Contact {SITE.email} to request deletion of
+                  (analytics, scheduling, publishing) work without calling the AI provider. Contact privacy@eduverse.app to request deletion of
                   stored chat history.
                 </li>
               </ul>
@@ -358,7 +360,7 @@ export default function PrivacyPage() {
                       <td className="px-3 py-2 font-medium text-ink">Meta Platforms, Inc. (Graph API)</td>
                       <td className="px-3 py-2">Fetch insights and publish on your behalf when you approve</td>
                       <td className="px-3 py-2">
-                        Page-scoped access tokens, page/profile IDs, caption/media URLs, and publish requests to{" "}
+                        Integration-specific Meta access tokens (Page, Instagram, or Threads), page/profile IDs, caption/media URLs, and publish requests to{" "}
                         <code className="rounded bg-surface px-1 py-0.5">graph.facebook.com / {process.env.META_GRAPH_VERSION || "v26.0"}</code>.
                       </td>
                     </tr>
@@ -376,14 +378,16 @@ export default function PrivacyPage() {
                       <td className="px-3 py-2">HTTP requests, IP, headers, and rendered pages (as hosting processor).</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-2 font-medium text-ink">Upstash, Inc. (optional)</td>
-                      <td className="px-3 py-2">Distributed rate limiting, if configured</td>
+                      <td className="px-3 py-2 font-medium text-ink">Upstash, Inc.</td>
+                      <td className="px-3 py-2">Shared rate limiting in production</td>
                       <td className="px-3 py-2">
-                        Rate-limit counters (<code className="rounded bg-surface px-1 py-0.5">eduverse:rl:*</code>) with IPs/keys hashed — only
-                        when <code className="rounded bg-surface px-1 py-0.5">UPSTASH_REDIS_REST_URL</code> is set; otherwise in-memory fallback.
+                        Rate-limit counters (<code className="rounded bg-surface px-1 py-0.5">eduverse:rl:*</code>) use keyed HMAC digests
+                        instead of raw IP addresses or account identifiers when stored in Redis. This applies only when{" "}
+                        <code className="rounded bg-surface px-1 py-0.5">UPSTASH_REDIS_REST_URL</code> and its token are configured. Development uses an in-memory limiter; production rate-limited requests fail closed if Redis is unavailable.
                       </td>
                     </tr>
-                  </tbody>                </table>
+                  </tbody>
+                </table>
               </div>
                 <p className="text-xs">
                 All processors are bound by their terms and, where required, a DPA. Subprocessors may change; material changes will be noted
@@ -425,7 +429,7 @@ export default function PrivacyPage() {
 
             <Section icon={Clock3} title="Retention & expiry" id="retention">
               <ul className="list-disc space-y-2 pl-5">
-                <li>Page tokens expire after 30 days. EduVerse flags them as “Token expiring soon” 7 days before expiry and “Expired” after.</li>
+                <li>Meta token expiry varies by integration and provider response. When an expiry is available, EduVerse flags tokens as “Token expiring soon” 7 days before expiry and “Expired” after.</li>
                 <li>Analytics cache is per-day; yesterday&apos;s rows remain readable until superseded but are never used to fabricate metrics.</li>
                 <li>Scheduled posts remain until published/cancelled, then archived with attempts for audit.</li>
               </ul>
@@ -438,8 +442,8 @@ export default function PrivacyPage() {
                   <CardContent className="p-4">
                     <p className="text-sm font-semibold text-ink">Inside EduVerse</p>
                     <p className="mt-1 text-xs leading-6 text-mutedText">
-                      Settings → Connected accounts → <em>Disconnect</em> wipes the encrypted token for that account. Dashboard → Settings →
-                      Delete account clears local workspace state and attempts a server-side deletion.
+                      Settings → Connected accounts → <em>Disconnect</em> removes the stored token for that account. Dashboard → Settings →
+                      Delete account requests server-side deletion. If permanent deletion is unavailable, the app says server deletion could not be completed and asks you to contact privacy@eduverse.app.
                     </p>
                   </CardContent>
                 </Card>
@@ -454,12 +458,11 @@ export default function PrivacyPage() {
                 </Card>
               </div>
               <p>
-                For full erasure (GDPR Art. 17), disconnect first, then email{" "}
-                <a href={`mailto:${SITE.email}`} className="font-medium text-primary hover:underline">
-                  {SITE.email}
+                For full erasure, disconnect first and revoke EduVerse in Meta&apos;s Business Integrations, then email{" "}
+                <a href="mailto:privacy@eduverse.app" className="font-medium text-primary hover:underline">
+                  privacy@eduverse.app
                 </a>{" "}
-                with your workspace email. We delete workspace rows, storage objects, and revoke any lingering tokens. Backups age out
-                within 30 days.
+                with your workspace email. Account deletion removes the stored workspace rows and uploaded media when server deletion is available. Deleting the EduVerse account does not revoke Meta&apos;s authorization grant; revoke it in Meta as well. Backup retention follows the hosting provider&apos;s retention schedule.
               </p>
             </Section>
 
@@ -481,18 +484,14 @@ export default function PrivacyPage() {
 
             <Section icon={Mail} title="Contact & rights" id="contact">
               <p>
-                Questions, access/export requests, or deletion:{" "}
-                <a href={`mailto:${SITE.email}`} className="font-medium text-primary hover:underline">
-                  {SITE.email}
-                </a>{" "}
-                · {SITE.phone}
+                Questions or privacy requests: <a href={`mailto:${SITE.email}`} className="font-medium text-primary hover:underline">{SITE.email}</a>{" "}
+                · Privacy and deletion: <a href="mailto:privacy@eduverse.app" className="font-medium text-primary hover:underline">privacy@eduverse.app</a>.
               </p>
               <p>
-                Address: {SITE.address.streetAddress}, {SITE.address.addressLocality}, {SITE.address.addressRegion}{" "}
-                {SITE.address.postalCode}, {SITE.address.addressCountry}.
+                To download your workspace data, open Dashboard → Settings → Download workspace data. The JSON export includes shared workspace content and excludes connected account access tokens.
               </p>
               <p className="text-xs text-faintText">
-                This notice supplements our Terms. Meta&apos;s own Data Policy and Platform Terms also apply when you authorize access.
+                Meta&apos;s own Data Policy and Platform Terms also apply when you authorize access.
               </p>
               <div className="flex flex-wrap gap-2 pt-2">
                 <Button asChild size="sm" className="bg-ink text-background hover:bg-ink/90">
@@ -508,8 +507,9 @@ export default function PrivacyPage() {
               <CardContent className="p-5 text-xs leading-6 text-mutedText">
                 <p className="font-semibold text-ink">Version history</p>
                 <ul className="list-disc space-y-1 pl-4">
+                  <li>November 3, 2026 — Added workspace data export, corrected Gemini API data-use disclosures, and clarified account deletion and production rate limits.</li>
                   <li>
-                    {lastUpdated} — Fixed storage deletion (purge post-media on account delete), made post-media bucket private (signed URLs),
+                    August 31, 2026 — Fixed storage deletion (purge post-media on account delete), made post-media bucket private (signed URLs),
                     and clarified testimonials are verified-only with no synthetic placeholders.
                   </li>
                   <li>

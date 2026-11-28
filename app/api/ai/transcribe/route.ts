@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 import { TranscribeConfigError, transcribeAudio, VOICE_LANGUAGES } from "@/lib/ai/voice-input";
+import { geminiAccessBlock } from "@/lib/ai/eligibility";
+import { readJsonBody } from "@/lib/http/read-json-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +44,8 @@ export async function POST(request: Request) {
   if (!user) return Response.json({ error: "Unauthorized." }, { status: 401 });
   // Email verification gate matches the chat route.
   if (!user.email_confirmed_at) return Response.json({ error: "Verify your email to use voice input." }, { status: 403 });
+  const accessBlock = geminiAccessBlock(user);
+  if (accessBlock) return Response.json({ error: accessBlock.message, errorCode: accessBlock.errorCode }, { status: accessBlock.status });
 
   // Transcription is one short call per voice message; a tighter per-minute
   // limit than chat is enough because each message sends at most one clip.
@@ -49,7 +53,9 @@ export async function POST(request: Request) {
     return Response.json({ error: "Too many voice requests. Please try again in a minute." }, { status: 429 });
   }
 
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request, 3_100_000);
+  if (!body.ok) return Response.json({ error: body.reason === "too_large" ? "Audio is too large." : "Invalid transcription request." }, { status: body.reason === "too_large" ? 413 : 400 });
+  const parsed = requestSchema.safeParse(body.value);
   if (!parsed.success) return Response.json({ error: "Invalid transcription request." }, { status: 400 });
 
   const { audio, sampleRate } = parsed.data;

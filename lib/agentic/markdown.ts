@@ -82,7 +82,7 @@ const PAGE_TITLES: Record<string, { title: string; body: string[] }> = {
       "## Pricing, cancellation & support (short version)",
       "- Pricing: free during early access; no credit card at signup; a paid Pro tier is planned but nothing is billed today.",
       "- Cancellation/refunds: nothing to cancel while free — no stored card, no auto-renewal. Disconnect Meta accounts or delete the workspace anytime from Settings.",
-      "- Support: email hello@eduverse.app (every message answered); phone +1-555-012-3456 for privacy/escalation; in-product AI chat available around the clock.",
+      "- Support: email hello@eduverse.app for product help, privacy@eduverse.app for privacy or deletion requests, and partners@eduverse.app for partnerships. Please do not send passwords or access tokens by email.",
       "## Best-fit use cases",
       "- Deciding what content to post next on Instagram, Facebook, or Threads.",
       "- Turning raw engagement callbacks into a durable audience memory."
@@ -97,7 +97,7 @@ const PAGE_TITLES: Record<string, { title: string; body: string[] }> = {
   },
   "/signup": {
     title: "Create an EduVerse account",
-    body: ["Self-serve signup, free tier, no credit card. After signing in you can connect a Meta account and generate API credentials from the dashboard settings."]
+    body: ["Self-serve signup, free tier, no credit card. After signing in you can connect a Meta account. Protected API operations use the signed-in EduVerse session; self-serve API credentials are not available yet."]
   },
   "/login": {
     title: "Sign in to EduVerse",
