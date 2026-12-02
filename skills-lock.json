@@ -1,365 +1,372 @@
 {
-  "version": 1,
   "skills": {
     "analyzing-binaries": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "b52566a876ab8bd9cd7939b9e7fe626f41dc8511dc3b26745c64731b345189ed",
       "skillPath": "secskills-core/skills/analyzing-binaries/SKILL.md",
-      "computedHash": "de074eeb8575eb36341d3803eca30abe73b136ae28859b55e1515277de34fd04"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "analyzing-dotnet-assemblies": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "290d7e3072dd228409a772bcbb3ef09bbacf6462178c2f4664899999d9fefaea",
       "skillPath": "secskills-core/skills/analyzing-dotnet-assemblies/SKILL.md",
-      "computedHash": "fc7af6116076c7e3d2ecf504698a71b53c197cdf28d5beae28ca07809c106daa"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "analyzing-firmware-images": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "ed289f1128f347bf94f178ae6f86f63f1788dd556e190bb9084b1605e5e7581f",
       "skillPath": "secskills-core/skills/analyzing-firmware-images/SKILL.md",
-      "computedHash": "e72244b10dcc5c9261413ac8370334c96928d478b133ef9f327eea4a41315e94"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "analyzing-go-binaries": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "bc4382d541fb9ed467a871734a93a94845fc1b3e45e167fa098dad92f969d0d2",
       "skillPath": "secskills-core/skills/analyzing-go-binaries/SKILL.md",
-      "computedHash": "0696731158a431d276894f25157b48f7206252fd6e6b25cc34813be8988b41da"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "analyzing-ios-binaries": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "44755b631dfce437f7a6bb29c05c2a42ffdaa587f232db75ff2c7fcfd269043a",
       "skillPath": "secskills-core/skills/analyzing-ios-binaries/SKILL.md",
-      "computedHash": "02e66818c9613a28e89a9cc5eb083045c9e9396010c7c92b7b8e4ab96c572283"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "analyzing-macos-binaries": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "7662e4c5e7201dd9de419efb67b463e7a82256d831bd845d56f784ec518238ba",
       "skillPath": "secskills-core/skills/analyzing-macos-binaries/SKILL.md",
-      "computedHash": "069b6e91806f4336bd428348cf5c7cdb8c774b7bcf1424023dbfe70e8f234e15"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "analyzing-rust-binaries": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "b9524b3ed84df38b00e526f4998f8a9e6eacb642c0e31b64688b12f0c6dc225a",
       "skillPath": "secskills-core/skills/analyzing-rust-binaries/SKILL.md",
-      "computedHash": "8701dc8497ec68d33cb154c9cec011f1b23701af55342600e860ae24ed2a7c92"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "attacking-graphql": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "3da8839f7d5182af1ce9a196f38579b39f718a506742cb0fe2e0db8cc2798b2e",
       "skillPath": "secskills-offense/skills/attacking-graphql/SKILL.md",
-      "computedHash": "2cdf8d6a0d80338d541dea9971f4a42437bb10f8836eb203ffa395357191606e"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "attacking-grpc-protobuf": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "ce91b6551e6658c993f48caa375bf61a8c2e92101f8d3e6ec9f8b93832433ac9",
       "skillPath": "secskills-offense/skills/attacking-grpc-protobuf/SKILL.md",
-      "computedHash": "47394bb0229498fb217ac36a132cecdc7a6959b56a11d7a6ce6bdd96eaaf443c"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "attacking-oauth-oidc": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "025a7945d319fb8479fc22b93bf9adb2e2e31abad3181418a1bf6baf5bcd0aa8",
       "skillPath": "secskills-offense/skills/attacking-oauth-oidc/SKILL.md",
-      "computedHash": "4ae769ae924b5b0e94a0830af846b901e377d0c83a35430c13bfadb8a62bc554"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "attacking-saml": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "ff90f737be99797f63327be7165d40568837433f4e808dfcd47c70c346de1b18",
       "skillPath": "secskills-offense/skills/attacking-saml/SKILL.md",
-      "computedHash": "e399f3743a9a1d7d6082c94bfbb478a69b72dd8700acee5b9fe1df8023859d46"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "auditing-code-for-vulnerabilities": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "9c8bc6a2f2d58f0eb6489699e6e9c59cb9fca777ede169cbaa0beb076956f186",
       "skillPath": "secskills-core/skills/auditing-code-for-vulnerabilities/SKILL.md",
-      "computedHash": "a345079498aee699d4ae448635f3c56ba17958adf23b001b0237693d4880fc46"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "auditing-mcp-servers": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "5c01142553b6467752ff2e356cabbddf787255fed78acf9cdb774d97327b00d4",
       "skillPath": "secskills-core/skills/auditing-mcp-servers/SKILL.md",
-      "computedHash": "d7e963b23231e1097116f93420921aa37af542885d0e691eca5c5f3cbd21b240"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "auditing-php-applications": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "ede2b1ad20baccb944f6eb37284a98a192330717a32aaedb2b04e75ce17a664b",
       "skillPath": "secskills-core/skills/auditing-php-applications/SKILL.md",
-      "computedHash": "e403cca8327d70b3cf7516b62bbe3dd128cdd046bef19070e24eb5c3412cc6f1"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "auditing-supply-chain": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "a83c6d9c3216f921def1bbc671f15c4554dfb5a599460cfac4392efb6dedb128",
       "skillPath": "secskills-core/skills/auditing-supply-chain/SKILL.md",
-      "computedHash": "e0282ed93bdb42fd23ad63fce42d3ba35803bfd8bfdcaeb6637fd4b41f244709"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "better-accessibility": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/better-accessibility/SKILL.md",
-      "computedHash": "d3eedb76ab320be6d59e08b947221c9679d5452b4e4d8f46cb8bc67f05b9a755"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "better-colors": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/better-colors/SKILL.md",
-      "computedHash": "e41961374a11013de326bd30b685022a1dd1f74cadf042c8ce25804dfd81d552"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "better-interface": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/better-interface/SKILL.md",
-      "computedHash": "bc2252e67c8529c26f881ec2b0adfd6459ee18707efc0766ca4741cf8ce81961"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "better-layout": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/better-layout/SKILL.md",
-      "computedHash": "0d5a26a2dc118d673307a2a7b043f3b8e117a21281b0a4380ed006692d2af57d"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "better-typography": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/better-typography/SKILL.md",
-      "computedHash": "bb55fb859120baa1e0266794a7414650741418846faef4bfcf2e32c3b289b0c9"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "better-ui": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/better-ui/SKILL.md",
-      "computedHash": "74573763ba1906eb6cd2b35dc3747cb2a2afc940b398203672195f0509ce9bde"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "better-writing": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/better-writing/SKILL.md",
-      "computedHash": "c5f46c317ead56dd17a38279962ecb78ab4acb6b10edb2a5a7c13352729609a0"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "brag": {
-      "source": "latent-spaces/brag",
-      "sourceType": "github",
+      "computedHash": "6eefb4ac1485fd9834ea42c70a789bcc532cb6cf17f9f82925be8cdc681b0d75",
       "skillPath": "skills/brag/SKILL.md",
-      "computedHash": "3865fa44d0af6f8483c4e3229ae369390a21c96e3bd8485ee49b88b5bffcd833"
+      "source": "latent-spaces/brag",
+      "sourceType": "github"
     },
     "brag-slim": {
-      "source": "latent-spaces/brag",
-      "sourceType": "github",
+      "computedHash": "92072892a6806d6b007d734533a4da8c768a9fd2689f700ec28154e4c312bcfc",
       "skillPath": "skills/brag-slim/SKILL.md",
-      "computedHash": "93d340c13332e17ff4098b91176b9a4cd9f43f698fec1ff233f27d3c3497c72a"
+      "source": "latent-spaces/brag",
+      "sourceType": "github"
     },
     "break": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/break/SKILL.md",
-      "computedHash": "040107b945a340783f37aae0c5380071621c60074f6616b695de5ff3838fdcef"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "build-design": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/build-design/SKILL.md",
-      "computedHash": "0fd0768280f9cadf39f23fc9a39c71cdedcca387baf7e92ad3a2f0cc673ad52d"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "caveman": {
-      "source": "JuliusBrussee/caveman",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/caveman/SKILL.md",
-      "computedHash": "42d72b7f2a23f9732cbaa6d5a76a5c8fd240f0114be4a7347109cd413fcccd82"
+      "source": "JuliusBrussee/caveman",
+      "sourceType": "github"
     },
     "devirtualizing-vm-protected-code": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "2deba396ffb25e23880c53ba15d15a6170e61127b6e3372eab2f539e675e0846",
       "skillPath": "secskills-core/skills/devirtualizing-vm-protected-code/SKILL.md",
-      "computedHash": "e0311be16d66c386f1a94240ebbe2d2a5807f4aef5b6dc69b35fba54f16aab5a"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "diffing-binary-patches": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "b9381b233dabed80c79910b4db8790b3283aab8a9af1d848c851b45c22ae7c0c",
       "skillPath": "secskills-core/skills/diffing-binary-patches/SKILL.md",
-      "computedHash": "5a3310cb7bd993567d48e3a9f5b33eb90862d5934514b7d4658276524971ca9d"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "explain-interface": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/explain-interface/SKILL.md",
-      "computedHash": "a8915ded0557d1c7d78d8371724d0ac83a67e9ae48246499143eb5b69dc71491"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "exploiting-deserialization": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "2e530c8cbc0d066b1ce01a077cb35bbd275240747012bc9cd351cca72b9f672f",
       "skillPath": "secskills-offense/skills/exploiting-deserialization/SKILL.md",
-      "computedHash": "03d2764bd4761bdbfbdfca6329b3e8c937ed2078e00650ee645c2190b0dc016e"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "exploiting-ssrf": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "b6ff2d541b6d412251bb1acd1acdbd848101a32292e49a43d4dbb7bf7387cebd",
       "skillPath": "secskills-offense/skills/exploiting-ssrf/SKILL.md",
-      "computedHash": "9f2710854c399a86128f2064e2451aad3d137fdfb5d95fd35c25a17cfb9bc92d"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "hunting-web-backdoors": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "04feab7d82c5d59218136ff2a45d2f5db6bf8a6cf6d7b5420b12f9fef1d1f0a9",
       "skillPath": "secskills-core/skills/hunting-web-backdoors/SKILL.md",
-      "computedHash": "fd05930d76e3839ba8f728cfd17d37195d36f688b9cdb4e5ca793db5df43054e"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "hyperframes": {
-      "source": "heygen-com/hyperframes",
-      "sourceType": "github",
+      "computedHash": "bac090eeaff9727bbc1d34d486fe2932f612841acc4e514666b4863755bc80a4",
       "skillPath": "skills/hyperframes/SKILL.md",
-      "computedHash": "304722e60f9c802fbe3ff2c5dea427a2d70bc0d2afcef98a0980823b7c2432e8"
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github"
     },
     "hyperframes-cli": {
-      "source": "heygen-com/hyperframes",
-      "sourceType": "github",
+      "computedHash": "e2b4fdb28da96fc427df80c4b52faba0305a3900bf326c8f01907196b9bd28de",
       "skillPath": "skills/hyperframes-cli/SKILL.md",
-      "computedHash": "311f4a6f46acb79b4024415d2082e4d8bfce55045be33a950777959f83df4d35"
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github"
     },
     "hyperframes-registry": {
-      "source": "heygen-com/hyperframes",
-      "sourceType": "github",
+      "computedHash": "bf5741b69a68503a937d50468dd6be1da01630884eb8a9354750e12090a3fa39",
       "skillPath": "skills/hyperframes-registry/SKILL.md",
-      "computedHash": "1acf359546af75f92fdcfa7fe685d53f0e85a121f145a4b90f8e4d9e763b8990"
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github"
     },
     "impeccable": {
-      "source": "pbakaus/impeccable",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
-      "computedHash": "464b4d2c4a2a961a71684c0086cdcc226ba1635983f9cc6e6d3ca6362914b9cb"
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
     },
     "interface-review": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/interface-review/SKILL.md",
-      "computedHash": "b8cf8830ae8b04fc0dcdfc85eb159dc6e3f3384f5b397a5cf8af644c38601bc1"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "maintaining-engagement-state": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "8151216aad59854d787292620abdea309492442f9818a6eefdbc1fb74827b524",
       "skillPath": "secskills-core/skills/maintaining-engagement-state/SKILL.md",
-      "computedHash": "53a87652c5e0e12cd206e7052088c1f0f84d4e40087911705a2b82ea942b6ded"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "mapping-attack-techniques": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "9ad9fd41aa9b3b037afd7d0eaf04bde57551450f6b258c448ff3f019e78d8633",
       "skillPath": "secskills-core/skills/mapping-attack-techniques/SKILL.md",
-      "computedHash": "1b3f34114077dade2e9fb47b2910ff45eb94916087edc610c1306dc678f70258"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "media-use": {
-      "source": "heygen-com/hyperframes",
-      "sourceType": "github",
+      "computedHash": "d5789285e322ab3e9c1210a494a84f98a5b605701d45938e0078d3e10dd2d3ea",
       "skillPath": "skills/media-use/SKILL.md",
-      "computedHash": "96be427a1130e41053c0cded69bf91112040c405fc566a5290049995e64da524"
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github"
     },
     "orchestrating-vulnerability-research": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "693b9f87671cb6f1b625dac76473c8e274ad2298ab910855cf9a7927c0cda94a",
       "skillPath": "secskills-core/skills/orchestrating-vulnerability-research/SKILL.md",
-      "computedHash": "db8c19de06186b4796164d4c780f62af5e3c089467a7c675e44b1f9d0990a8c8"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reporting-security-findings": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "ff09344d54341db0626fea03ec9cf7549d5aabd6dc83eb07d6cd7d49f4dec160",
       "skillPath": "secskills-core/skills/reporting-security-findings/SKILL.md",
-      "computedHash": "f69c0c5fbec26d61a77f31643fd4549405cc749d76a0b07ae4d5752973a5fb2b"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reversing-browser-extensions": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "a156e30f5bb305282bfc62b53bdc10872325a5bb1235a83bd8b12c178d6e5022",
       "skillPath": "secskills-core/skills/reversing-browser-extensions/SKILL.md",
-      "computedHash": "6f17ea91d29ab99e7a567fd8bc57454fe21a01a69a8a55978deb4002e112e479"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reversing-flutter-apps": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "e89c37c0e8eec886c6d04d44d19b0208e79612539f2887b032975c91a5a16b13",
       "skillPath": "secskills-core/skills/reversing-flutter-apps/SKILL.md",
-      "computedHash": "2a93c296860f77326147e9445ae86f630fae2af12c57d993d3254d97835809ec"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reversing-network-protocols": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "5de8aed7f4074174e88f9d8d842da50ef5430d83e08c07d747b70e30ad509cb7",
       "skillPath": "secskills-core/skills/reversing-network-protocols/SKILL.md",
-      "computedHash": "f6d579c7c612ad40cfa195507ae4b9f2aad9c87aec4f0abaf15da19aee59bbe8"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reversing-obfuscated-javascript": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "94b9b0951945d927b24d2b000cf7ba295137b138c64082aa068e242e192f55dc",
       "skillPath": "secskills-core/skills/reversing-obfuscated-javascript/SKILL.md",
-      "computedHash": "127bde558697f0821f1ee5155c21aabd525e8de3138d50dd6970eb9130325f56"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reversing-react-native-apps": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "a8968e44f9096842ccca7b667eae277950fc435417f4475b64c4ead010cd58ee",
       "skillPath": "secskills-core/skills/reversing-react-native-apps/SKILL.md",
-      "computedHash": "0973493c5025d60627b92df34bcb96d1ec5f770b468400b217f1fc1c5c37a213"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reversing-unity-il2cpp": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "9d464ab685b252db4ac24e45cb975ad2078b59cd0afeed209de3adcb556fd25b",
       "skillPath": "secskills-core/skills/reversing-unity-il2cpp/SKILL.md",
-      "computedHash": "2feb364d9a0c2f25507015c4440b139e7d1c31cbb6123f933e8d5742a9e532c1"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reversing-xamarin-maui": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "2ed6700d7130c64244272c6a178c0f6490e21b784b5a7bedbb0fbe051ba6448f",
       "skillPath": "secskills-core/skills/reversing-xamarin-maui/SKILL.md",
-      "computedHash": "d031b88e0830c5b4607f81b4ea1667bea1c994ad4e335f1aec3898b38a15a51a"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reviewing-code-changes": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "1ed059964d44ea8221f5f37a20b7eae35bedc71e09b29e57f411b8700ff87531",
       "skillPath": "secskills-core/skills/reviewing-code-changes/SKILL.md",
-      "computedHash": "1751154fd3b47dfdd71a0eec5dffbc75252d9485eb12fceec4b43dd5c719ea2d"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "reviewing-cryptography": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "93e5dce810e7018b0ecbeeb5005e141c12df62447d99be39b523fec6071e01ec",
       "skillPath": "secskills-core/skills/reviewing-cryptography/SKILL.md",
-      "computedHash": "94c9c8b75916d4293140346396d6411c56682778bb115785b56d7bca71ea67a2"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "securing-ai-systems": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "b03363206cf561618eb4c4215bdff787a05157d3fb929946b9afd92d39caf228",
       "skillPath": "secskills-core/skills/securing-ai-systems/SKILL.md",
-      "computedHash": "e1535a70c1a4ae224954bb88881f8c52e87b9d68462c3207c12232725218334e"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
+    },
+    "security-audit": {
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+      "computedHash": "8513eb3b2c39b8d05ef4f47b32ef4d18280b93a5efb91d8df6272f7435034af5",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
     },
     "state-machine": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/state-machine/SKILL.md",
-      "computedHash": "807dcab15870595bf2304d0b4d5c54a95a89f7860a6c2fd3ab078d1140637a7c"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "testing-apis": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "6e3b2437855d6d469c4b0acfe531df95aecb4e88c26a6ecddd2e4066d6cbc6c0",
       "skillPath": "secskills-offense/skills/testing-apis/SKILL.md",
-      "computedHash": "ae7fbf3665f27611e849d069f7fbd652a32f0998214a28fe2c1a12b9ac344fb1"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "testing-web-applications": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "176dd84d2776f6e046a3d915b1208db6843c188979e47fd6ada95e23511a59e2",
       "skillPath": "secskills-offense/skills/testing-web-applications/SKILL.md",
-      "computedHash": "3c562b6ac4ad6f259bb2d2c6b8dad633721ee017ab05b19a2b1439f8be25c904"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "unpacking-protected-binaries": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "9ea9b4a7b7f7de31e11f73345e343dc86894f91c7ee3d27624784bf09680b2f6",
       "skillPath": "secskills-core/skills/unpacking-protected-binaries/SKILL.md",
-      "computedHash": "8f188892d8ac5ca83781e1d29253f92a067b3274247069a2ef52d8c7aacbab41"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "variant": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/variant/SKILL.md",
-      "computedHash": "a2418869b2d944eaf0741589999174386d6bc63605b5f3e451388fd422f7f3e2"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "vetting-agent-extensions": {
-      "source": "trilwu/secskills",
-      "sourceType": "github",
+      "computedHash": "261f04dd08c1a213c6333c0c333b1a3977ee62246358e794c7ef9012f72f1a61",
       "skillPath": "secskills-core/skills/vetting-agent-extensions/SKILL.md",
-      "computedHash": "4c10e5e993cc21cf010a606b315874f69fa02e35f55b5ccb78538c1e22d04772"
+      "source": "trilwu/secskills",
+      "sourceType": "github"
     },
     "web-design-guidelines": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
-      "computedHash": "f3bc47f890f42a44db1007ab390709ec368e4b8c089baee6b0007182236ac474"
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
