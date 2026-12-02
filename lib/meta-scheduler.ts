@@ -6,6 +6,7 @@ import { mapLimit } from "@/lib/async";
 import type { MetaPostPayload } from "@/lib/meta-api";
 import { refreshInstagramLoginToken } from "@/lib/instagram-login";
 import { encrypt } from "@/lib/crypto";
+import { refreshPostMediaUrls } from "@/lib/post-media";
 
 /** Bounded parallelism so a burst of due posts does not overwhelm Meta's rate limits. */
 const PUBLISH_CONCURRENCY = 3;
@@ -101,7 +102,9 @@ export async function processDueMetaPosts(supabase: SupabaseClient, limit = 20) 
         }
       }
       if (tokenExpiresAt && new Date(tokenExpiresAt) <= new Date()) throw new MetaError("META_AUTH_ERROR", "Meta token expired.");
-      const media = Array.isArray(row.media) ? row.media : [];
+      // Stored media URLs are signed for a short window at upload time, so
+      // re-sign them now, immediately before Meta is asked to fetch them.
+      const media = await refreshPostMediaUrls(supabase, Array.isArray(row.media) ? row.media : []);
       const payload: MetaPostPayload = {
         platform: row.platform,
         mediaType: row.media_type,

@@ -11,6 +11,8 @@ import { matchesRecurringSlot } from "@/lib/recurring-slots";
 import { refreshInstagramLoginToken } from "@/lib/instagram-login";
 import { encrypt } from "@/lib/crypto";
 import { readJsonBody } from "@/lib/http/read-json-body";
+import { loadAccountTokens } from "@/lib/social-tokens";
+import { refreshPostMediaUrls } from "@/lib/post-media";
 
 const schema = z.object({
   platform: z.enum(["instagram", "facebook", "threads"]),
@@ -89,12 +91,16 @@ export async function POST(request: Request) {
   const finalCaption = input.hashtags?.length ? `${input.caption.trim()} ${input.hashtags.join(" ")}`.slice(0, 2200) : input.caption;
   const { data: account } = await supabase
     .from("social_accounts")
-    .select("id,external_id,platform,encrypted_token,token_expires_at,status,scopes")
+    .select("id,external_id,platform,token_expires_at,status,scopes")
     .eq("workspace_id", member.workspace_id)
     .eq("platform", input.platform)
     .eq("external_id", input.targetAccountId)
     .maybeSingle();
-  if (!account?.encrypted_token) return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: "Selected account is not connected." }, { status: 409 });
+  if (!account) return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: "Selected account is not connected." }, { status: 409 });
+  // The token ciphertext is not readable by authenticated clients, so it is
+  // loaded separately for this one workspace-scoped account.
+  const storedToken = (await loadAccountTokens(member.workspace_id, [account.id])).get(account.id) ?? null;
+  if (!storedToken) return NextResponse.json({ success: false, errorCode: "META_ACCOUNT_ERROR", message: "Selected account is not connected." }, { status: 409 });
   if (account.status === "permission_required") return NextResponse.json({ success: false, errorCode: "META_PERMISSION_ERROR", message: "Reconnect this account to restore its publishing permission." }, { status: 403 });
   if (account.token_expires_at && new Date(account.token_expires_at) <= new Date()) return NextResponse.json({ success: false, errorCode: "META_AUTH_ERROR", message: "Meta token expired. Reconnect account." }, { status: 401 });
 
@@ -145,7 +151,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    let token = decrypt(account.encrypted_token);
+    let token = decrypt(storedToken);
     let tokenExpiresAt = account.token_expires_at;
     if (input.platform === "instagram" && account.scopes?.includes("instagram_business_basic")) {
       const refreshed = await refreshInstagramLoginToken(token, tokenExpiresAt).catch(() => null);
@@ -162,7 +168,10 @@ export async function POST(request: Request) {
       mediaUrls: input.mediaUrls || [],
       targetAccountId: account.external_id
     };
-    const result = await publishToPlatform(payload, token, { instagramLogin: input.platform === "instagram" && account.scopes?.includes("instagram_business_basic") });
+    // Re-sign stored post-media references so Meta fetches a fresh token rather
+    // than the short-lived one from upload time.
+    const mediaUrls = await refreshPostMediaUrls(supabase, payload.mediaUrls ?? []);
+    const result = await publishToPlatform({ ...payload, mediaUrls }, token, { instagramLogin: input.platform === "instagram" && account.scopes?.includes("instagram_business_basic") });
     return NextResponse.json(result);
   } catch (error) {
     const safe = safePublishResponse(error, input.platform);

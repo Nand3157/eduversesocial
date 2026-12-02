@@ -91,9 +91,10 @@ export async function POST(request: Request) {
     .upload(path, buffer, { contentType: mime, upsert: false });
   if (error) return NextResponse.json({ success: false, message: "Could not store the image." }, { status: 500 });
 
-  // Bucket is private (public=false) — issue a long-lived signed URL so Meta
-  // can fetch the media via URL token, without exposing the bucket publicly.
-  const { data: signed, error: signedError } = await supabase.storage.from("post-media").createSignedUrl(path, 60 * 60 * 24 * 365);
+  // Bucket is private (public=false), so the client gets a short-lived signed
+  // URL only. Publishing re-signs the stored reference (lib/post-media.ts), so
+  // Meta never receives a token that outlives the request by more than an hour.
+  const { data: signed, error: signedError } = await supabase.storage.from("post-media").createSignedUrl(path, 60 * 60);
   if (signedError || !signed?.signedUrl) {
     await supabase.storage.from("post-media").remove([path]);
     return NextResponse.json({ success: false, message: "Could not create a secure media link." }, { status: 500 });

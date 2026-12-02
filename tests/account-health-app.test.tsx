@@ -12,7 +12,7 @@
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AccountHealthPanel } from "@/components/dashboard/account-health-panel";
@@ -23,6 +23,11 @@ import {
   type AccountHealthReport,
   type HealthAccount
 } from "@/lib/account-health";
+
+// Token ciphertext is service-role-only, so the sweep reads it through a second
+// client; the same fake db backs both surfaces.
+const service = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => service.client }));
 
 const WORKSPACE = "11111111-1111-4111-8111-111111111111";
 const WORKSPACE_B = "22222222-2222-4222-8222-222222222222";
@@ -93,6 +98,7 @@ function fakeDb(tables: Record<string, Row[]>) {
       }
     };
   }
+  service.client = { from };
   return { from, tables: store };
 }
 

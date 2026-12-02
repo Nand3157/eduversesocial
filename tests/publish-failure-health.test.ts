@@ -13,6 +13,10 @@ const USER_ID = "99999999-9999-4999-8999-999999999999";
 const WORKSPACE = "11111111-1111-4111-8111-111111111111";
 const ACCOUNT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
+// Token ciphertext moved behind the service role, so the publish route reads it
+// through a separate client; the fake db below backs both surfaces.
+const service = vi.hoisted(() => ({ client: null as unknown }));
+
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   publishToPlatform: vi.fn(),
@@ -20,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => service.client }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: mocks.checkRateLimit }));
 vi.mock("@/lib/crypto", () => ({ decrypt: () => "plain-token", encrypt: (value: string) => `enc:${value}` }));
 vi.mock("@/lib/social-publisher", async (importOriginal) => {
@@ -122,6 +127,7 @@ function setup(tables: Record<string, Row[]>) {
     notifications: [],
     ...tables
   });
+  service.client = { from: db.from };
   const client = {
     from: db.from,
     auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) }

@@ -4,6 +4,7 @@ import { mapLimit } from "@/lib/async";
 import { logger } from "@/lib/logger";
 import { THREADS_REQUIRED_PERMISSIONS } from "@/lib/meta-config";
 import { createMetaTokenVerifier } from "@/lib/meta-token-verify";
+import { loadAccountTokens } from "@/lib/social-tokens";
 
 /**
  * Account health monitoring.
@@ -285,7 +286,7 @@ export async function checkWorkspaceAccountHealth(
 ): Promise<AccountHealthReport> {
   const { data: rows, error: accountsError } = await supabase
     .from("social_accounts")
-    .select("id,external_id,display_name,username,handle,platform,status,scopes,token_expires_at,encrypted_token")
+    .select("id,external_id,display_name,username,handle,platform,status,scopes,token_expires_at")
     .eq("workspace_id", workspaceId)
     .neq("status", "disconnected");
   if (accountsError) throw new Error(accountsError.message);
@@ -304,10 +305,14 @@ export async function checkWorkspaceAccountHealth(
   // call per such account, so a dashboard visit must not pay for it.
   const verify = options.verifyTokens;
   if (verify) {
-    const unverified = accounts.filter((account) => account.status === "active" && !account.token_expires_at && account.encrypted_token);
+    const unverified = accounts.filter((account) => account.status === "active" && !account.token_expires_at);
     if (unverified.length) {
+      // Ciphertext is service-role-only (migration 20261110120000).
+      const storedTokens = await loadAccountTokens(workspaceId, unverified.map((account) => account.id));
       const verdicts = await mapLimit(unverified, 3, async (account) => {
-        const verdict = await verify(account.encrypted_token!).catch(() => null);
+        const encryptedToken = storedTokens.get(account.id);
+        if (!encryptedToken) return { account, verdict: null };
+        const verdict = await verify(encryptedToken).catch(() => null);
         return { account, verdict };
       });
       const revoked = verdicts.filter((entry) => entry.verdict?.valid === false).map((entry) => entry.account);

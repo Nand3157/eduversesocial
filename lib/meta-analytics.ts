@@ -10,6 +10,7 @@ import { refreshInstagramLoginToken } from "@/lib/instagram-login";
 import { mapLimit } from "@/lib/async";
 import { hasInsightValues } from "@/lib/meta-insight-availability";
 import { logger } from "@/lib/logger";
+import { loadAccountTokens } from "@/lib/social-tokens";
 import { computeBestTimes, describeBestWindow, normalizeContentType, normalizePlatform, type BestTimeResult, type TimedPost } from "@/lib/best-time";
 
 export type AnalyticsPost = {
@@ -436,7 +437,7 @@ export async function fetchMetaAnalytics(token?: string, bypassCache = false, au
       if (member) {
         const [accountsResult, memory] = await Promise.all([
           supabase.from("social_accounts")
-            .select("id,external_id,display_name,username,avatar_url,platform,parent_account_id,encrypted_token,scopes,status,token_expires_at,created_at")
+            .select("id,external_id,display_name,username,avatar_url,platform,parent_account_id,scopes,status,token_expires_at,created_at")
             .eq("workspace_id", member.workspace_id)
             .neq("status", "disconnected")
             .order("created_at", { ascending: true }),
@@ -444,6 +445,10 @@ export async function fetchMetaAnalytics(token?: string, bypassCache = false, au
         ]);
         const rows = accountsResult.data;
         const workspaceAccounts = (rows ?? []) as StoredAccount[];
+        // Token ciphertext is service-role-only (migration 20261110120000), so
+        // hydrate it for exactly the rows this workspace just returned.
+        const accountTokens = await loadAccountTokens(member.workspace_id, workspaceAccounts.map((row) => row.id));
+        for (const row of workspaceAccounts) row.encrypted_token = accountTokens.get(row.id) ?? null;
         if (selectedAccountId) {
           selectedAccount = workspaceAccounts.find((row) => row.id === selectedAccountId || row.external_id === selectedAccountId);
           if (!selectedAccount) {
