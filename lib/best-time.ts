@@ -88,6 +88,25 @@ export interface ComputeBestTimesOptions {
 export const MIN_POSTS_FOR_PREDICTION = 5;
 
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_INDEX_BY_LABEL = new Map(DAY_LABELS.map((label, index) => [label.toLowerCase(), index]));
+const dayHourFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dayHourFormatter(timeZone: string): Intl.DateTimeFormat {
+  let formatter = dayHourFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      hour: "numeric",
+      hour12: false,
+      timeZoneName: "short"
+    });
+    // Keep the cache bounded for long-running servers with many requested zones.
+    if (dayHourFormatters.size >= 64) dayHourFormatters.clear();
+    dayHourFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
 
 export function normalizePlatform(raw: string): BestTimePlatform | null {
   const value = raw.trim().toLowerCase();
@@ -119,16 +138,10 @@ export function resolveTimezone(requested?: string): string {
 
 function zonedDayHour(date: Date, timeZone: string): { dayOfWeek: number; hour: number } | null {
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "short",
-      hour: "numeric",
-      hour12: false,
-      timeZoneName: "short"
-    }).formatToParts(date);
+    const parts = dayHourFormatter(timeZone).formatToParts(date);
     const weekdayPart = parts.find((p) => p.type === "weekday")?.value ?? "";
     const hourPart = parts.find((p) => p.type === "hour")?.value ?? "";
-    const dayIndex = DAY_LABELS.findIndex((d) => d.toLowerCase() === weekdayPart.slice(0, 3).toLowerCase());
+    const dayIndex = DAY_INDEX_BY_LABEL.get(weekdayPart.slice(0, 3).toLowerCase()) ?? -1;
     let hour = Number(hourPart);
     if (!Number.isFinite(hour)) return null;
     // Some ICU builds return "24" for midnight with hour12:false.
