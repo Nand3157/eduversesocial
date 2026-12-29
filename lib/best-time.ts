@@ -126,31 +126,51 @@ export function normalizeContentType(raw?: string): BestTimeContentType {
   return "TEXT";
 }
 
+const validatedTimezones = new Set<string>();
+
 export function resolveTimezone(requested?: string): string {
   const candidate = (requested ?? "").trim() || "UTC";
+  if (validatedTimezones.has(candidate)) return candidate;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: candidate });
+    dayHourFormatter(candidate);
+    // Keep the cache bounded for long-running servers with many requested zones.
+    if (validatedTimezones.size >= 64) validatedTimezones.clear();
+    validatedTimezones.add(candidate);
     return candidate;
   } catch {
     return "UTC";
   }
 }
 
-function zonedDayHour(date: Date, timeZone: string): { dayOfWeek: number; hour: number } | null {
+type ZonedDayHour = { dayOfWeek: number; hour: number };
+const ZONED_DAY_HOUR_CACHE_LIMIT = 4096;
+const zonedDayHourCache = new Map<string, ZonedDayHour | null>();
+
+function zonedDayHour(date: Date, timeZone: string): ZonedDayHour | null {
+  // The local day/hour depends only on the instant and the timezone name, so
+  // repeated passes over the same timestamps can reuse the conversion.
+  const cacheKey = `${timeZone}\u0000${date.getTime()}`;
+  const cached = zonedDayHourCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  let result: ZonedDayHour | null = null;
   try {
     const parts = dayHourFormatter(timeZone).formatToParts(date);
     const weekdayPart = parts.find((p) => p.type === "weekday")?.value ?? "";
     const hourPart = parts.find((p) => p.type === "hour")?.value ?? "";
     const dayIndex = DAY_INDEX_BY_LABEL.get(weekdayPart.slice(0, 3).toLowerCase()) ?? -1;
     let hour = Number(hourPart);
-    if (!Number.isFinite(hour)) return null;
     // Some ICU builds return "24" for midnight with hour12:false.
     if (hour === 24) hour = 0;
-    if (dayIndex < 0 || hour < 0 || hour > 23) return null;
-    return { dayOfWeek: dayIndex, hour };
+    if (Number.isFinite(hour) && dayIndex >= 0 && hour >= 0 && hour <= 23) {
+      result = { dayOfWeek: dayIndex, hour };
+    }
   } catch {
-    return null;
+    result = null;
   }
+  // Keep the cache bounded for long-running servers.
+  if (zonedDayHourCache.size >= ZONED_DAY_HOUR_CACHE_LIMIT) zonedDayHourCache.clear();
+  zonedDayHourCache.set(cacheKey, result);
+  return result;
 }
 
 function hourLabel(hour: number): string {
